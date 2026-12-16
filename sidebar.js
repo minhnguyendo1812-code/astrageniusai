@@ -1,7 +1,7 @@
 import { state, subscribe, emit, getActiveChat } from './state.js';
 import { db, settings } from './storage.js';
 import { createChat, openChat } from './chat.js';
-import { uid, formatTime } from './utils.js';
+import { uid, formatTime, debounce } from './utils.js';
 import { ICONS } from './icons.js';
 
 let fuse = null;
@@ -214,6 +214,14 @@ export function initSidebar() {
   });
   subscribe('active-chat-changed', renderSidebar);
 
+  const searchInput = document.getElementById('sb-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', debounce((e) => {
+      state.searchQuery = e.target.value;
+      renderSidebar();
+    }, 150));
+  }
+}
   const searchInput = document.getElementById('sb-search');
   if (searchInput) {
     const { debounce } = await import('./utils.js');

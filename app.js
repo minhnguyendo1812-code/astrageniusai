@@ -2,7 +2,7 @@
   'use strict';
 
   const USER_ID = 'local_user';
-  const AI_ENDPOINT = 'https://text.pollinations.ai/openai';
+  const AI_ENDPOINT = 'https://text.pollinations.ai/openai-large';
 
   const THEMES = {
     DARK: { name: 'Dark', vars: { '--bg': '#0a0a0a', '--bg-2': '#111827', '--surface': 'rgba(255,255,255,0.04)', '--surface-2': 'rgba(255,255,255,0.08)', '--border': 'rgba(255,255,255,0.08)', '--border-2': 'rgba(255,255,255,0.15)', '--text': '#e5e7eb', '--text-dim': '#9ca3af', '--accent': '#fbbf24', '--accent-2': '#f472b6', '--glow': '251,191,36' } },
@@ -207,7 +207,10 @@
   async function streamChat({ messages, signal, onDelta, onDone, onError }) {
     try {
       const res = await fetch(AI_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages, stream: true }), signal });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) {
+    const errorBody = await res.text();
+    throw new Error(`HTTP ${res.status}: ${errorBody}`);
+}
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '', full = '';
       while (true) {
         const { done, value } = await reader.read(); if (done) break;

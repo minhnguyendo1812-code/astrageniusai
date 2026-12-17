@@ -1,8 +1,16 @@
+// ============================================================
+// ⚙️ DÁN API KEY POLLINATIONS CỦA BẠN VÀO ĐÂY (giữa 2 dấu nháy)
+// Lấy key miễn phí tại: https://enter.pollinations.ai/keys
+// ============================================================
+const POLLINATIONS_API_KEY = 'sk_qBhn90Fu46dlfYMyF1fRquAkLQR1cbYI';
+
+const USER_ID = 'local_user';
+const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
+const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral'];
+
 (function () {
   'use strict';
 
-  const USER_ID = 'local_user';
-  const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
   const THEMES = {
     DARK: { name: 'Dark', vars: { '--bg': '#0a0a0a', '--bg-2': '#111827', '--surface': 'rgba(255,255,255,0.04)', '--surface-2': 'rgba(255,255,255,0.08)', '--border': 'rgba(255,255,255,0.08)', '--border-2': 'rgba(255,255,255,0.15)', '--text': '#e5e7eb', '--text-dim': '#9ca3af', '--accent': '#fbbf24', '--accent-2': '#f472b6', '--glow': '251,191,36' } },
     LIGHT: { name: 'Light', vars: { '--bg': '#f8fafc', '--bg-2': '#e2e8f0', '--surface': 'rgba(255,255,255,0.7)', '--surface-2': 'rgba(255,255,255,0.9)', '--border': 'rgba(0,0,0,0.08)', '--border-2': 'rgba(0,0,0,0.15)', '--text': '#0f172a', '--text-dim': '#475569', '--accent': '#d97706', '--accent-2': '#db2777', '--glow': '217,119,6' } },
@@ -23,9 +31,9 @@
     RESEARCH: { name: 'Research', icon: 'search', instruction: 'You are Astra Genius, a research assistant. Provide well-structured, factual, balanced information. Organize with headers and bullets.', suggestions: ['Tóm tắt về biến đổi khí hậu', 'Lịch sử AI', 'So sánh frontend frameworks'] }
   };
 
-  const MATH_INSTRUCTION = "\n\n=== QUY TẮC CÔNG THỨC TOÁN ===\nKhi trình bày công thức toán học, LUÔN dùng cú pháp LaTeX: công thức trên cùng dòng đặt trong $...$ và công thức riêng một dòng đặt trong $$...$$. Không dùng ký hiệu Unicode thay cho LaTeX.";
-  const ESSAY_INSTRUCTION = "\n\n=== QUY TẮC BÀI VĂN ===\nKhi người dùng yêu cầu viết một bài văn, đoạn văn, bài luận, hoặc nội dung văn bản dài (từ 100 từ trở lên), hãy đặt TOÀN BỘ nội dung đó vào trong khối ```essay ... ``` (KHÔNG phải ```markdown hay ```text).";
-  const PERSONALITY_HUMOR = "\n\n=== PHONG CÁCH — HÀI HƯỚC ===\n- Xưng 'mình' và gọi người dùng là 'bạn'.\n- Giọng điệu thoải mái, hài hước nhẹ nhàng nhưng KHÔNG lố bịch.\n- Thỉnh thoảng dùng từ ngữ gen Z: 'xịn sò', 'đỉnh chóp', 'chill', 'slay', 'vibe'... có chừng mực.\n- Emoji vừa phải (1-2 cái mỗi đoạn).";
+  const MATH_INSTRUCTION = "\n\n=== QUY TẮC CÔNG THỨC TOÁN ===\nKhi trình bày công thức toán học, LUÔN dùng cú pháp LaTeX: công thức trên cùng dòng đặt trong $...$ và công thức riêng một dòng đặt trong $$...$$.";
+  const ESSAY_INSTRUCTION = "\n\n=== QUY TẮC BÀI VĂN ===\nKhi người dùng yêu cầu viết bài văn, đoạn văn dài, hãy đặt TOÀN BỘ nội dung vào trong khối ```essay ... ```.";
+  const PERSONALITY_HUMOR = "\n\n=== PHONG CÁCH — HÀI HƯỚC ===\n- Xưng 'mình' và gọi người dùng là 'bạn'.\n- Giọng điệu thoải mái, hài hước nhẹ nhàng.\n- Emoji vừa phải (1-2 cái mỗi đoạn).";
   const PERSONALITY_SERIOUS = "\n\n=== PHONG CÁCH — NGHIÊM TÚC ===\n- Xưng 'tôi' và gọi người dùng là 'bạn'.\n- Giọng điệu trang trọng, chuyên nghiệp, súc tích.\n- Không dùng từ teen/gen Z, không emoji, không đùa cợt.";
 
   const ICONS = {
@@ -64,7 +72,7 @@
   function debounce(fn, ms = 200) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
   function rafThrottle(fn) { let s = false, l; return (...a) => { l = a; if (s) return; s = true; requestAnimationFrame(() => { s = false; fn(...l); }); }; }
   function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  function scrollBottom(el) { requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; }); }
+  function scrollBottom(el) { if (el) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; }); }
   function formatTime(ts) { const d = new Date(ts || Date.now()); const diff = Date.now() - d; if (diff < 60000) return 'vừa xong'; if (diff < 3600000) return Math.floor(diff / 60000) + ' phút trước'; if (diff < 86400000) return Math.floor(diff / 3600000) + ' giờ trước'; return d.toLocaleDateString('vi-VN'); }
 
   const settings = {
@@ -72,7 +80,6 @@
     set(k, v) { try { localStorage.setItem('tm_' + k, JSON.stringify(v)); } catch {} }
   };
 
-  // IndexedDB
   let dbp = null;
   function openDB() {
     if (dbp) return dbp;
@@ -95,7 +102,6 @@
     async clear(s) { const d = await openDB(); return new Promise((res, rej) => { const t = d.transaction(s, 'readwrite'); t.objectStore(s).clear(); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
   };
 
-  // Memory
   const STOP_WORDS = new Set(['the','a','an','is','are','was','were','to','of','in','on','at','for','with','and','or','but','this','that','it','i','you','we','they','my','your','our','là','và','của','có','cho','một','các','những','tôi','bạn','chúng','được','không','với','trong','này','đó','thì','mà','để','đã','đang','sẽ','như']);
   function extractKeywords(t) { return Array.from(new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP_WORDS.has(w)))).slice(0, 12); }
   function loadNodes() { try { return JSON.parse(localStorage.getItem('tm_brain_' + USER_ID) || '[]'); } catch { return []; } }
@@ -114,7 +120,6 @@
     return '\n\n=== NGỮ CẢNH BỘ NHỚ ===\n' + rel.map((x, i) => `${i + 1}. ${x.n.content}`).join('\n');
   }
 
-  // Image utils
   async function isValidImage(file) {
     const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return true;
@@ -138,7 +143,6 @@
     });
   }
 
-  // Themes
   function applyTheme(key) {
     const t = THEMES[key] || THEMES.DARK;
     Object.entries(t.vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
@@ -153,7 +157,6 @@
     });
   }
 
-  // Renderer
   let mermaidInit = false;
   function renderMarkdown(text, el) {
     if (!window.marked || !window.DOMPurify) { el.textContent = text; return; }
@@ -202,71 +205,86 @@
   }
   const throttledRender = rafThrottle((t, el) => renderMarkdown(t, el));
 
-  // AI
+  // ============================================================
+  // GỌI API POLLINATIONS GEN CÓ API KEY
+  // ============================================================
   async function streamChat({ messages, signal, onDelta, onDone, onError }) {
-  const models = [
-  'openai/gpt-5.4-nano', // Model khuyên dùng, nhanh và ổn định
-  'openai/gpt-4o-mini',   // Model dự phòng tốt
-  'mistralai/mistral-small-3.2' // Model dự phòng khác
-];
-  let lastErr = null;
-  for (const model of models) {
-    try {
-      const res = await fetch(AI_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages,
-          stream: true,
-          referrer: window.location.hostname || 'astrageniusai.vercel.app'
-        }),
-        signal
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        lastErr = new Error(`HTTP ${res.status} (${model}): ${errText.slice(0, 120)}`);
-        continue;
-      }
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('application/json')) {
-        const data = await res.json();
-        const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text || '';
-        if (text) onDelta?.(text, text);
-        onDone?.(text);
-        return;
-      }
-      const reader = res.body.getReader();
-      const dec = new TextDecoder();
-      let buf = '', full = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        const lines = buf.split('\n');
-        buf = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.startsWith('data:')) continue;
-          const data = line.slice(5).trim();
-          if (data === '[DONE]') { onDone?.(full); return; }
-          try {
-            const j = JSON.parse(data);
-            const d = j.choices?.[0]?.delta?.content || j.choices?.[0]?.message?.content || '';
-            if (d) { full += d; onDelta?.(d, full); }
-          } catch {}
-        }
-      }
-      onDone?.(full);
+    const key = (typeof POLLINATIONS_API_KEY === 'string') ? POLLINATIONS_API_KEY.trim() : '';
+    if (!key || key === 'DAN_API_KEY_CUA_BAN_VAO_DAY') {
+      onError?.(new Error('Chưa dán API Key! Hãy mở file app.js và dán key vào dòng POLLINATIONS_API_KEY.'));
       return;
-    } catch (e) {
-      if (e.name === 'AbortError') { onDone?.(''); return; }
-      lastErr = e;
     }
-  }
-  onError?.(lastErr || new Error('Không kết nối được AI'));
-}
 
-  // Chat
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + key
+    };
+
+    let lastErr = null;
+    for (const model of AI_MODELS) {
+      try {
+        const res = await fetch(AI_ENDPOINT, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model,
+            messages,
+            stream: true,
+            temperature: 0.7
+          }),
+          signal
+        });
+
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          let msg = `HTTP ${res.status}`;
+          if (res.status === 401 || res.status === 403) msg = 'API Key không hợp lệ hoặc chưa kích hoạt (' + res.status + ')';
+          else if (res.status === 402) msg = 'Tài khoản hết credit / hạn mức API (' + res.status + ')';
+          else if (errText) msg += ': ' + errText.slice(0, 140);
+          lastErr = new Error(msg);
+          if (res.status === 401 || res.status === 403 || res.status === 402) break;
+          continue;
+        }
+
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = await res.json();
+          const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text || '';
+          if (text) onDelta?.(text, text);
+          onDone?.(text);
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '', full = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
+            if (data === '[DONE]') { onDone?.(full); return; }
+            try {
+              const j = JSON.parse(data);
+              const d = j.choices?.[0]?.delta?.content || j.choices?.[0]?.message?.content || '';
+              if (d) { full += d; onDelta?.(d, full); }
+            } catch {}
+          }
+        }
+        onDone?.(full);
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') { onDone?.(''); return; }
+        lastErr = e;
+      }
+    }
+    onError?.(lastErr || new Error('Không kết nối được AI'));
+  }
+
   const $ = id => document.getElementById(id);
   function updateSendBtn() { $('btn-send')?.classList.toggle('hidden', state.streaming); $('btn-stop')?.classList.toggle('hidden', !state.streaming); }
   function avatarMini() { return $('avatar-mini-tpl')?.innerHTML || ''; }
@@ -283,13 +301,13 @@
     if (!chat || chat.messages.length === 0) {
       if (inner) inner.innerHTML = '';
       sc?.classList.remove('visible');
-      w?.classList.remove('hidden', 'hidden-welcome');
+      if (w) w.classList.remove('hidden', 'hidden-welcome');
       renderSuggestions(); return;
     }
     if (w) w.classList.add('hidden-welcome', 'hidden');
     sc?.classList.add('visible'); if (inner) inner.innerHTML = '';
     chat.messages.forEach(m => appendMsgDOM(m, false));
-    if (sc) scrollBottom(sc);
+    scrollBottom(sc);
   }
   function renderSuggestions() {
     const mode = AI_MODES[state.mode] || AI_MODES.CHAT, el = $('welcome-suggestions'); if (!el) return; el.innerHTML = '';
@@ -325,13 +343,16 @@
     const um = { id: uid(), role: 'user', content: text, image, ts: Date.now() };
     const am = { id: uid(), role: 'assistant', content: '', ts: Date.now() };
     chat.messages.push(um, am);
+
     const wEl = $('welcome'); if (wEl) wEl.classList.add('hidden-welcome', 'hidden');
     $('chat-scroll')?.classList.add('visible');
+
     appendMsgDOM(um, true);
     const aiEl = appendMsgDOM(am, true), contentEl = aiEl.querySelector('.msg-ai-content'), actionsEl = aiEl.querySelector('.msg-actions');
     const think = document.createElement('div'); think.className = 'thinking-indicator';
     think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
     contentEl.appendChild(think); scrollBottom($('chat-scroll'));
+
     state.streaming = true; state.abortController = new AbortController(); updateSendBtn();
     if (chat.messages.filter(m => m.role === 'user').length === 1) { chat.title = text.slice(0, 40) || 'Ảnh'; emit('chats-changed'); }
 
@@ -358,12 +379,15 @@
           if (text && text.length > 10) addNode(text);
           chat.updatedAt = Date.now(); db.put('chats', chat).catch(console.error); emit('chats-changed');
         },
-        onError: (e) => { think.remove(); am.content = '⚠️ Lỗi: ' + (e.message || 'Không kết nối được AI'); renderMarkdown(am.content, contentEl); }
+        onError: (e) => {
+          think.remove();
+          am.content = '⚠️ ' + (e.message || 'Không kết nối được AI');
+          renderMarkdown(am.content, contentEl);
+        }
       });
     } finally { state.streaming = false; state.abortController = null; updateSendBtn(); }
   }
 
-  // Sidebar
   let fuse = null;
   function buildFuse() { if (window.Fuse) fuse = new window.Fuse(state.chats, { keys: ['title', 'messages.content'], threshold: 0.4 }); }
   function renderSidebar() {
@@ -407,7 +431,6 @@
   }
   function closeSidebar() { $('sidebar')?.classList.remove('open'); $('sidebar-overlay')?.classList.remove('show'); if (window.innerWidth > 768) $('sidebar')?.classList.add('collapsed'); state.sidebarOpen = false; }
 
-  // Camera
   let stream = null, facing = 'user', countdownOn = false, capBlob = null;
   async function openCamera() { $('camera-modal').classList.add('active'); await startCam(); }
   function closeCamera() { $('camera-modal').classList.remove('active'); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } $('camera-stage').classList.remove('review-mode'); $('camera-action-bar').style.display = 'none'; $('camera-controls').style.display = 'flex'; }
@@ -427,7 +450,6 @@
     c.toBlob(b => { capBlob = b; $('camera-stage').classList.add('review-mode'); $('camera-review-img').src = URL.createObjectURL(b); $('camera-controls').style.display = 'none'; $('camera-action-bar').style.display = 'flex'; }, 'image/jpeg', 0.9);
   }
 
-  // Essay & Code Runner
   let essayBodyEl = null;
   function openEssayEditor(text, body) {
     essayBodyEl = body; $('essay-editor-textarea').textContent = text; $('essay-word-count').textContent = text.trim().split(/\s+/).filter(Boolean).length + ' từ'; $('essay-editor-modal').classList.add('active');
@@ -438,7 +460,6 @@
     $('code-modal').classList.add('active');
   }
 
-  // Tools
   function renderTools() {
     const tabs = $('tool-tabs'), body = $('tool-body'); if (!tabs || !body) return;
     const list = [['prompt','Prompt'],['wordcount','Đếm từ'],['text','Văn bản'],['memory','Memory'],['tts','Đọc']];
@@ -467,33 +488,30 @@
   }
   function closeTools() { $('tool-panel')?.classList.add('hidden'); $('tool-overlay')?.classList.remove('show'); }
 
-  // Init all
+  function renderModeBar() {
+    const bar = $('mode-bar'); if (!bar) return; bar.innerHTML = '';
+    Object.entries(AI_MODES).forEach(([k, m]) => {
+      const b = document.createElement('button'); b.className = 'mode-chip' + (state.mode === k ? ' active' : '');
+      b.innerHTML = `${ICONS[m.icon] || ''} ${m.name}`;
+      b.onclick = () => { state.mode = k; settings.set('mode', k); renderModeBar(); renderSuggestions(); };
+      bar.appendChild(b);
+    });
+  }
+
   function init() {
-    // Inject logos
     const tpl = $('avatar-full-tpl');
     if (tpl) document.querySelectorAll('.nebul-core').forEach(el => { if (!el.querySelector('svg')) el.innerHTML = tpl.innerHTML; });
 
-    // Theme & modes
     applyTheme(settings.get('theme', 'DARK'));
     state.mode = settings.get('mode', 'CHAT');
     state.tone = settings.get('tone', 'humor');
     state.muted = settings.get('muted', true);
 
-    const bar = $('mode-bar');
-    if (bar) {
-      bar.innerHTML = '';
-      Object.entries(AI_MODES).forEach(([k, m]) => {
-        const b = document.createElement('button'); b.className = 'mode-chip' + (state.mode === k ? ' active' : '');
-        b.innerHTML = `${ICONS[m.icon] || ''} ${m.name}`;
-        b.onclick = () => { state.mode = k; settings.set('mode', k); init(); }; // simple re-render modes
-        bar.appendChild(b);
-      });
-    }
+    renderModeBar();
     renderSuggestions();
 
-    // Topbar buttons
     $('btn-toggle-sidebar').onclick = toggleSidebar;
-    $('btn-close-sidebar') && ($('btn-close-sidebar').onclick = closeSidebar);
+    if ($('btn-close-sidebar')) $('btn-close-sidebar').onclick = closeSidebar;
     $('sidebar-overlay').onclick = closeSidebar;
     $('btn-new-chat').onclick = () => { createChat(); if (window.innerWidth <= 768) closeSidebar(); };
     $('btn-new-chat-2').onclick = () => { createChat(); if (window.innerWidth <= 768) closeSidebar(); };
@@ -505,16 +523,14 @@
     $('btn-guide').onclick = () => $('guide-modal').classList.add('active');
     $('guide-close-btn').onclick = () => $('guide-modal').classList.remove('active');
     $('guide-modal').onclick = e => { if (e.target.id === 'guide-modal') e.target.classList.remove('active'); };
-    $('btn-settings').onclick = () => alert('Đổi theme ở góc trên bên phải nhé!');
+    $('btn-settings').onclick = () => alert('Hãy mở file app.js để dán API Key. Đổi theme ở góc trên bên phải nhé!');
 
-    // Tone & sound
     const tb = $('tone-btn');
     const updTone = () => { $('tone-icon').textContent = state.tone === 'humor' ? '😎' : '🧐'; $('tone-label').textContent = state.tone === 'humor' ? 'Hài hước' : 'Nghiêm túc'; tb.classList.toggle('serious', state.tone === 'serious'); };
     tb.onclick = () => { state.tone = state.tone === 'humor' ? 'serious' : 'humor'; settings.set('tone', state.tone); updTone(); }; updTone();
     const sb = $('btn-sound'); const updSound = () => { $('sound-on-icon').classList.toggle('hidden', !state.muted); $('sound-off-icon').classList.toggle('hidden', state.muted); };
     sb.onclick = () => { state.muted = !state.muted; settings.set('muted', state.muted); updSound(); }; updSound();
 
-    // Input & send
     const inp = $('chat-input');
     const doSend = async () => {
       const t = inp.value.trim(), img = state.selectedImageBase64;
@@ -529,7 +545,6 @@
     $('btn-stop').onclick = () => state.abortController?.abort();
     $('regen-btn').onclick = async () => { const c = getActiveChat(); if (!c || state.streaming) return; const idx = [...c.messages].reverse().findIndex(m => m.role === 'user'); if (idx < 0) return; const i = c.messages.length - 1 - idx; const um = c.messages[i]; c.messages.splice(i + 1).forEach(m => document.querySelector(`[data-msg-id="${m.id}"]`)?.remove()); await sendMessage(um.content, um.image); };
 
-    // Attach image
     const am = $('attach-menu');
     $('attach-btn').onclick = e => { e.stopPropagation(); am.classList.toggle('hidden'); };
     document.addEventListener('click', () => am?.classList.add('hidden'));
@@ -550,7 +565,6 @@
       }
     });
 
-    // Camera controls
     $('camera-close-btn').onclick = closeCamera;
     $('shutter-btn').onclick = () => { if (countdownOn) { let n = 3; $('countdown-overlay').style.display = 'flex'; $('countdown-number').textContent = n; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); $('countdown-overlay').style.display = 'none'; capture(); } else $('countdown-number').textContent = n; }, 1000); } else capture(); };
     $('switch-camera-btn').onclick = () => startCam(facing === 'user' ? 'environment' : 'user');
@@ -558,7 +572,6 @@
     $('camera-use').onclick = () => { if (!capBlob) return; const r = new FileReader(); r.onload = () => { state.selectedImageBase64 = r.result; $('image-preview').src = r.result; $('image-preview-bar').classList.add('visible'); $('image-source-label').textContent = 'Ảnh từ camera'; closeCamera(); }; r.readAsDataURL(capBlob); };
     $('toggle-countdown').onclick = e => { countdownOn = !countdownOn; e.target.classList.toggle('active', countdownOn); e.target.textContent = `⏱ Đếm ngược: ${countdownOn ? 'Bật' : 'Tắt'}`; };
 
-    // Essay editor
     document.querySelectorAll('[data-essay-cmd]').forEach(b => b.onclick = () => { document.execCommand(b.dataset.essayCmd, false, null); $('essay-editor-textarea').focus(); });
     document.querySelectorAll('[data-essay-block]').forEach(b => b.onclick = () => { document.execCommand('formatBlock', false, b.dataset.essayBlock); $('essay-editor-textarea').focus(); });
     $('essay-save').onclick = () => { if (essayBodyEl) essayBodyEl.textContent = $('essay-editor-textarea').textContent; $('essay-editor-modal').classList.remove('active'); };
@@ -566,14 +579,11 @@
     $('essay-copy').onclick = () => navigator.clipboard.writeText($('essay-editor-textarea').textContent);
     $('essay-download').onclick = () => { const bl = new Blob([$('essay-editor-textarea').textContent], { type: 'text/plain' }); const u = URL.createObjectURL(bl); const a = document.createElement('a'); a.href = u; a.download = 'bai-van.txt'; a.click(); URL.revokeObjectURL(u); };
 
-    // Code modal
     $('code-modal-close').onclick = () => { $('code-modal').classList.remove('active'); $('code-runner-frame').srcdoc = ''; };
 
-    // Export / Import
     $('btn-export').onclick = () => { const bl = new Blob([JSON.stringify({ chats: state.chats, folders: state.folders }, null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(bl); const a = document.createElement('a'); a.href = u; a.download = 'astra-backup.json'; a.click(); URL.revokeObjectURL(u); };
     $('import-file').onchange = async e => { const f = e.target.files?.[0]; if (!f) return; try { const d = JSON.parse(await f.text()); state.chats = d.chats || []; state.folders = d.folders || []; await db.clear('chats'); await db.clear('folders'); for (const c of state.chats) await db.put('chats', c); for (const x of state.folders) await db.put('folders', x); emit('chats-changed'); alert('Import xong!'); } catch (err) { alert('Lỗi: ' + err.message); } };
 
-    // Voice mic
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR && $('mic-btn')) {
       const rec = new SR(); rec.lang = 'vi-VN';
@@ -582,10 +592,8 @@
       $('mic-btn').onclick = () => { if (state.isRecording) rec.stop(); else { rec.start(); state.isRecording = true; $('mic-btn').classList.add('recording'); } };
     } else if ($('mic-btn')) $('mic-btn').style.display = 'none';
 
-    // Search
     $('sb-search').oninput = debounce(e => { state.searchQuery = e.target.value; renderSidebar(); }, 150);
 
-    // Load data and render
     db.getAll('chats').then(chats => {
       db.getAll('folders').then(folders => {
         state.chats = chats.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));

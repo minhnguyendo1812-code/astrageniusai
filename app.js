@@ -2,8 +2,7 @@
   'use strict';
 
   const USER_ID = 'local_user';
-  const AI_ENDPOINT = 'https://text.pollinations.ai/openai-large';
-
+  const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
   const THEMES = {
     DARK: { name: 'Dark', vars: { '--bg': '#0a0a0a', '--bg-2': '#111827', '--surface': 'rgba(255,255,255,0.04)', '--surface-2': 'rgba(255,255,255,0.08)', '--border': 'rgba(255,255,255,0.08)', '--border-2': 'rgba(255,255,255,0.15)', '--text': '#e5e7eb', '--text-dim': '#9ca3af', '--accent': '#fbbf24', '--accent-2': '#f472b6', '--glow': '251,191,36' } },
     LIGHT: { name: 'Light', vars: { '--bg': '#f8fafc', '--bg-2': '#e2e8f0', '--surface': 'rgba(255,255,255,0.7)', '--surface-2': 'rgba(255,255,255,0.9)', '--border': 'rgba(0,0,0,0.08)', '--border-2': 'rgba(0,0,0,0.15)', '--text': '#0f172a', '--text-dim': '#475569', '--accent': '#d97706', '--accent-2': '#db2777', '--glow': '217,119,6' } },
@@ -205,7 +204,11 @@
 
   // AI
   async function streamChat({ messages, signal, onDelta, onDone, onError }) {
-  const models = ['openai-fast', 'openai', 'mistral'];
+  const models = [
+  'openai/gpt-5.4-nano', // Model khuyên dùng, nhanh và ổn định
+  'openai/gpt-4o-mini',   // Model dự phòng tốt
+  'mistralai/mistral-small-3.2' // Model dự phòng khác
+];
   let lastErr = null;
   for (const model of models) {
     try {

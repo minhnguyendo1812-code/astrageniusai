@@ -205,25 +205,63 @@
 
   // AI
   async function streamChat({ messages, signal, onDelta, onDone, onError }) {
+  const models = ['openai-fast', 'openai', 'mistral'];
+  let lastErr = null;
+  for (const model of models) {
     try {
-      const res = await fetch(AI_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages, stream: true }), signal });
+      const res = await fetch(AI_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages,
+          stream: true,
+          referrer: window.location.hostname || 'astrageniusai.vercel.app'
+        }),
+        signal
+      });
       if (!res.ok) {
-    const errorBody = await res.text();
-    throw new Error(`HTTP ${res.status}: ${errorBody}`);
-}
-      const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '', full = '';
+        const errText = await res.text().catch(() => '');
+        lastErr = new Error(`HTTP ${res.status} (${model}): ${errText.slice(0, 120)}`);
+        continue;
+      }
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text || '';
+        if (text) onDelta?.(text, text);
+        onDone?.(text);
+        return;
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', full = '';
       while (true) {
-        const { done, value } = await reader.read(); if (done) break;
-        buf += dec.decode(value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop() || '';
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
         for (const line of lines) {
           if (!line.startsWith('data:')) continue;
-          const data = line.slice(5).trim(); if (data === '[DONE]') { onDone?.(full); return; }
-          try { const j = JSON.parse(data); const d = j.choices?.[0]?.delta?.content || ''; if (d) { full += d; onDelta?.(d, full); } } catch {}
+          const data = line.slice(5).trim();
+          if (data === '[DONE]') { onDone?.(full); return; }
+          try {
+            const j = JSON.parse(data);
+            const d = j.choices?.[0]?.delta?.content || j.choices?.[0]?.message?.content || '';
+            if (d) { full += d; onDelta?.(d, full); }
+          } catch {}
         }
       }
       onDone?.(full);
-    } catch (e) { if (e.name === 'AbortError') onDone?.(''); else onError?.(e); }
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') { onDone?.(''); return; }
+      lastErr = e;
+    }
   }
+  onError?.(lastErr || new Error('Không kết nối được AI'));
+}
 
   // Chat
   const $ = id => document.getElementById(id);
@@ -245,7 +283,7 @@
       w?.classList.remove('hidden', 'hidden-welcome');
       renderSuggestions(); return;
     }
-    w?.classList.add('hidden-welcome'); setTimeout(() => w?.classList.add('hidden'), 550);
+    if (w) w.classList.add('hidden-welcome', 'hidden');
     sc?.classList.add('visible'); if (inner) inner.innerHTML = '';
     chat.messages.forEach(m => appendMsgDOM(m, false));
     if (sc) scrollBottom(sc);
@@ -284,7 +322,7 @@
     const um = { id: uid(), role: 'user', content: text, image, ts: Date.now() };
     const am = { id: uid(), role: 'assistant', content: '', ts: Date.now() };
     chat.messages.push(um, am);
-    $('welcome')?.classList.add('hidden-welcome');
+    const wEl = $('welcome'); if (wEl) wEl.classList.add('hidden-welcome', 'hidden');
     $('chat-scroll')?.classList.add('visible');
     appendMsgDOM(um, true);
     const aiEl = appendMsgDOM(am, true), contentEl = aiEl.querySelector('.msg-ai-content'), actionsEl = aiEl.querySelector('.msg-actions');

@@ -17,7 +17,13 @@ body {
 button { background: none; border: none; color: inherit; cursor: pointer; font-family: inherit; font-size: inherit; }
 input, textarea, select { font-family: inherit; font-size: inherit; color: inherit; background: transparent; border: none; outline: none; }
 
-#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+/* styles/app.css */
+#app {
+    display: flex;
+    flex-direction: column;
+   
+    height: 100dvh; /* ưu tiên cho trình duyệt hiện đại */
+}
 #main-row { flex: 1; display: flex; min-height: 0; position: relative; }
 #content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 

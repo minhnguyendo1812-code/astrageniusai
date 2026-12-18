@@ -418,3 +418,149 @@ input, textarea, select { font-family: inherit; font-size: inherit; color: inher
   border: 1px solid rgba(251, 191, 36, 0.4);
 }
 .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 8px); }
+/* ===== SỬA MÀU CODE BLOCK CHO CẢ THEME SÁNG/TỐI ===== */
+.code-wrap {
+  position: relative;
+  margin: 8px 0;
+  border-radius: 12px;
+  border: 1px solid #30363d;
+  background: #0d1117;
+}
+.code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  background: #161b22 !important;
+  color: #c9d1d9 !important;
+  border-bottom: 1px solid #30363d;
+  border-radius: 11px 11px 0 0;
+  font-size: 11px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.code-head-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.code-btn {
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #30363d;
+  color: #e6edf3 !important;
+  border: 1px solid #484f58;
+  transition: background 0.15s, transform 0.1s;
+  cursor: pointer;
+}
+.code-btn:hover {
+  background: #484f58;
+}
+.code-btn.run {
+  background: var(--accent) !important;
+  color: #0f172a !important;
+  border-color: transparent;
+  font-weight: 700;
+}
+.code-btn.run:hover {
+  background: #f59e0b !important;
+}
+.code-btn.toggle-code {
+  background: rgba(251, 191, 36, 0.18) !important;
+  color: var(--accent) !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+}
+
+.markdown-body pre {
+  background: #0d1117 !important;
+  color: #e6edf3 !important;
+  border: none !important;
+  border-radius: 0 0 11px 11px !important;
+  padding: 1em;
+  margin: 0 !important;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+.markdown-body pre code,
+.markdown-body pre code.hljs {
+  background: transparent !important;
+  color: #e6edf3 !important;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.875em;
+  line-height: 1.6;
+}
+.markdown-body pre code .hljs-comment,
+.markdown-body pre code .hljs-quote {
+  color: #8b949e !important;
+}
+.markdown-body pre code .hljs-keyword,
+.markdown-body pre code .hljs-selector-tag {
+  color: #ff7b72 !important;
+}
+.markdown-body pre code .hljs-string,
+.markdown-body pre code .hljs-attr {
+  color: #a5d6ff !important;
+}
+.markdown-body pre code .hljs-number,
+.markdown-body pre code .hljs-literal {
+  color: #79c0ff !important;
+}
+.markdown-body pre code .hljs-title,
+.markdown-body pre code .hljs-function {
+  color: #d2a8ff !important;
+}
+
+/* Khi thu gọn: ~6 dòng + mờ dần ở đáy */
+.code-wrap.code-collapsed pre {
+  max-height: 136px !important;
+  overflow: hidden !important;
+  position: relative;
+}
+.code-wrap.code-collapsed pre::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46px;
+  background: linear-gradient(to bottom, transparent, #0d1117);
+  pointer-events: none;
+}
+
+/* Nút cuộn xuống cuối chat */
+#scroll-bottom-btn {
+  position: absolute;
+  right: 20px;
+  bottom: 100px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-2);
+  border: 1px solid var(--border-2);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: all 0.2s ease;
+  z-index: 25;
+  cursor: pointer;
+}
+#scroll-bottom-btn.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+#scroll-bottom-btn:hover {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}

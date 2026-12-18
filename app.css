@@ -360,5 +360,61 @@ input, textarea, select { font-family: inherit; font-size: inherit; color: inher
   .welcome-title { font-size: 20px !important; }
   .guide-card-body ul { grid-template-columns: 1fr; }
 }
+/* ===== NÚT CUỘN XUỐNG CUỐI ===== */
+#content {
+  position: relative;
+}
+#scroll-bottom-btn {
+  position: absolute;
+  right: 20px;
+  bottom: 100px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-2);
+  border: 1px solid var(--border-2);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: all 0.2s ease;
+  z-index: 25;
+  cursor: pointer;
+}
+#scroll-bottom-btn.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+#scroll-bottom-btn:hover {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
 
+/* ===== THU GỌN KHỐI CODE (5-6 DÒNG) ===== */
+.code-wrap.code-collapsed pre {
+  max-height: 136px !important;
+  overflow: hidden !important;
+  position: relative;
+}
+.code-wrap.code-collapsed pre::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  background: linear-gradient(to bottom, transparent, #0d1117);
+  pointer-events: none;
+}
+.code-wrap.code-collapsed .code-btn.toggle-code {
+  background: rgba(251, 191, 36, 0.22);
+  color: var(--accent);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+}
 .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 8px); }

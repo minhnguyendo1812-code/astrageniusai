@@ -73,7 +73,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function formatTime(ts) { const d = new Date(ts || Date.now()); const diff = Date.now() - d; if (diff < 60000) return 'vừa xong'; if (diff < 3600000) return Math.floor(diff / 60000) + ' phút trước'; if (diff < 86400000) return Math.floor(diff / 3600000) + ' giờ trước'; return d.toLocaleDateString('vi-VN'); }
 
-  // ===== SCROLL LOGIC =====
   function isNearBottom(el, threshold = 90) {
     if (!el) return true;
     return (el.scrollHeight - el.scrollTop - el.clientHeight) < threshold;
@@ -138,7 +137,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     return '\n\n=== NGỮ CẢNH BỘ NHỚ ===\n' + rel.map((x, i) => `${i + 1}. ${x.n.content}`).join('\n');
   }
 
-  // ===== XỬ LÝ ẢNH =====
   function showImagePreview(dataUrl, label) {
     state.selectedImageBase64 = dataUrl;
     state.selectedImageLabel = label || 'Ảnh đã chọn';
@@ -227,7 +225,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     });
   }
 
-  // ===== CODE RUNNER =====
   const RUN_LANGUAGES = [
     { id: 'auto', name: 'Tự động nhận diện' },
     { id: 'html', name: 'HTML / CSS / JS (Web)' },
@@ -423,7 +420,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     runCode(code, lang);
   }
 
-  // ===== MARKDOWN + CODE COLLAPSE =====
   let mermaidInit = false;
   function renderMarkdown(text, el) {
     if (!window.marked || !window.DOMPurify) { el.textContent = text; return; }
@@ -474,6 +470,20 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       b.onclick = () => navigator.clipboard.writeText(c.textContent).then(() => { b.textContent = '✓'; setTimeout(() => b.textContent = 'Copy', 1200); });
       a.appendChild(b);
 
+      const dl = document.createElement('button'); dl.className = 'code-btn'; dl.textContent = '⬇ Tải'; dl.title = 'Tải code xuống';
+      dl.onclick = () => {
+        const extMap = { html:'html', htm:'html', javascript:'js', js:'js', python:'py', py:'py', cpp:'cpp', 'c++':'cpp', c:'c', java:'java', csharp:'cs', cs:'cs', go:'go', rust:'rs', rs:'rs', php:'php', ruby:'rb', rb:'rb', css:'css', json:'json', xml:'xml', sql:'sql', bash:'sh', sh:'sh', typescript:'ts', ts:'ts', markdown:'md', md:'md' };
+        const ext = extMap[(lang || '').toLowerCase()] || 'txt';
+        const blob = new Blob([c.textContent], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `code-${Date.now().toString(36)}.${ext}`;
+        link.click();
+        URL.revokeObjectURL(url);
+      };
+      a.appendChild(dl);
+
       const r = document.createElement('button'); r.className = 'code-btn run'; r.textContent = '▶ Run';
       r.onclick = () => openCodeRunner(c.textContent, lang);
       a.appendChild(r);
@@ -503,7 +513,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     updateScrollBtn();
   });
 
-  // ===== API STREAM =====
   async function streamChat({ messages, signal, onDelta, onDone, onError, hasImage }) {
     const key = (typeof POLLINATIONS_API_KEY === 'string') ? POLLINATIONS_API_KEY.trim() : '';
     if (!key || key === 'DAN_API_KEY_CUA_BAN_VAO_DAY') {
@@ -511,11 +520,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       return;
     }
 
-    const headers = {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + key
-    };
-
+    const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
     const textModels = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral'];
     const visionModels = ['openai', 'openai-large', 'gemini', 'claude-hybridspace', 'openai-fast'];
     const models = Array.from(new Set(hasImage ? [...visionModels, ...textModels] : textModels));
@@ -526,12 +531,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
         const res = await fetch(AI_ENDPOINT, {
           method: 'POST',
           headers,
-          body: JSON.stringify({
-            model,
-            messages,
-            stream: true,
-            temperature: 0.7
-          }),
+          body: JSON.stringify({ model, messages, stream: true, temperature: 0.7 }),
           signal
         });
 
@@ -666,7 +666,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
     contentEl.appendChild(think);
 
-    // Người dùng vừa gửi tin -> cuộn xuống cuối
     state.isNearBottom = true;
     scrollBottom(sc);
     updateScrollBtn();
@@ -701,7 +700,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
         onDelta: (_, full) => {
           think.remove();
           throttledRender(full, contentEl);
-          // CHỈ cuộn nếu người dùng đang ở sát cuối
           if (state.isNearBottom) scrollBottom(sc);
           updateScrollBtn();
         },
@@ -733,7 +731,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     }
   }
 
-  // ===== SIDEBAR =====
   let fuse = null;
   function buildFuse() { if (window.Fuse) fuse = new window.Fuse(state.chats, { keys: ['title', 'messages.content'], threshold: 0.4 }); }
   function renderSidebar() {
@@ -777,7 +774,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
   }
   function closeSidebar() { $('sidebar')?.classList.remove('open'); $('sidebar-overlay')?.classList.remove('show'); if (window.innerWidth > 768) $('sidebar')?.classList.add('collapsed'); state.sidebarOpen = false; }
 
-  // ===== CAMERA =====
   let stream = null, facing = 'user', countdownOn = false, capBlob = null;
   async function openCamera() { $('camera-modal').classList.add('active'); await startCam(); }
   function closeCamera() { $('camera-modal').classList.remove('active'); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } $('camera-stage').classList.remove('review-mode'); $('camera-action-bar').style.display = 'none'; $('camera-controls').style.display = 'flex'; }
@@ -802,17 +798,9 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     essayBodyEl = body; $('essay-editor-textarea').textContent = text; $('essay-word-count').textContent = text.trim().split(/\s+/).filter(Boolean).length + ' từ'; $('essay-editor-modal').classList.add('active');
   }
 
-  // ===== TOOLS =====
   function renderTools() {
     const tabs = $('tool-tabs'), body = $('tool-body'); if (!tabs || !body) return;
-    const list = [
-      ['run', 'Chạy Code'],
-      ['prompt', 'Prompt'],
-      ['wordcount', 'Đếm từ'],
-      ['text', 'Văn bản'],
-      ['memory', 'Memory'],
-      ['tts', 'Đọc']
-    ];
+    const list = [['run', 'Chạy Code'], ['prompt', 'Prompt'], ['wordcount', 'Đếm từ'], ['text', 'Văn bản'], ['memory', 'Memory'], ['tts', 'Đọc']];
     tabs.innerHTML = '';
     list.forEach(([id, n]) => {
       const b = document.createElement('button');
@@ -878,7 +866,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     });
   }
 
-  // ===== INIT =====
   function init() {
     const tpl = $('avatar-full-tpl');
     if (tpl) document.querySelectorAll('.nebul-core').forEach(el => { if (!el.querySelector('svg')) el.innerHTML = tpl.innerHTML; });
@@ -892,7 +879,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     renderSuggestions();
     ensureCodeModalUI();
 
-    // Tạo nút cuộn xuống cuối nếu chưa có
     if (!document.getElementById('scroll-bottom-btn')) {
       const btn = document.createElement('button');
       btn.id = 'scroll-bottom-btn';

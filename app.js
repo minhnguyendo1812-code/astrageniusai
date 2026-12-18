@@ -44,13 +44,16 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     sigma: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7V4H6l6 8-6 8h12v-3"></path></svg>',
     trending: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></svg>',
     search: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>',
-    copy: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
+    copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
     check: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
     trash: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
     edit: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>',
     folder: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
     volume: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
-    chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>'
+    chevron: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>',
+    refresh: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>',
+    thumbUp: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>',
+    thumbDown: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>'
   };
 
   const state = {
@@ -123,10 +126,23 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
   function extractKeywords(t) { return Array.from(new Set(String(t || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP_WORDS.has(w)))).slice(0, 12); }
   function loadNodes() { try { return JSON.parse(localStorage.getItem('tm_brain_' + USER_ID) || '[]'); } catch { return []; } }
   function saveNodes(n) { try { localStorage.setItem('tm_brain_' + USER_ID, JSON.stringify(n.slice(0, 200))); } catch {} }
-  function addNode(c) {
+  function addNode(c, opts = {}) {
     const n = loadNodes(); const s = String(c || '').trim(); if (s.length < 4) return;
-    if (n.find(x => x.content.toLowerCase() === s.toLowerCase())) { saveNodes(n); return; }
-    n.unshift({ id: 'm_' + uid(), content: s, keywords: extractKeywords(s), category: 'general', importance: 5, createdAt: Date.now() });
+    const existing = n.find(x => x.content.toLowerCase() === s.toLowerCase());
+    if (existing) {
+      existing.importance = Math.min(10, (existing.importance || 5) + (opts.boost ? 2 : 0));
+      existing.updatedAt = Date.now();
+      saveNodes(n);
+      return;
+    }
+    n.unshift({
+      id: 'm_' + uid(),
+      content: s,
+      keywords: extractKeywords(s + ' ' + (opts.extraKeywords || '')),
+      category: opts.category || 'general',
+      importance: opts.importance ?? 5,
+      createdAt: Date.now()
+    });
     saveNodes(n);
   }
   function buildMemoryContext(q) {
@@ -135,6 +151,20 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       .filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 5);
     if (!rel.length) return '';
     return '\n\n=== NGỮ CẢNH BỘ NHỚ ===\n' + rel.map((x, i) => `${i + 1}. ${x.n.content}`).join('\n');
+  }
+
+  let toastTimer = null;
+  function showToast(text) {
+    let el = document.getElementById('astra-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'astra-toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
   }
 
   function showImagePreview(dataUrl, label) {
@@ -623,11 +653,129 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     });
   }
 
+  // ============================================================
+  // NÚT HÀNH ĐỘNG TIN NHẮN AI: COPY / LÀM LẠI / ĐÁNH GIÁ
+  // ============================================================
+  function getPrevUserMessage(chat, msgId) {
+    if (!chat) return null;
+    const idx = chat.messages.findIndex(m => m.id === msgId);
+    if (idx <= 0) return null;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (chat.messages[i].role === 'user') return chat.messages[i];
+    }
+    return null;
+  }
+
+  async function regenerateMessage(msgId) {
+    if (state.streaming) { showToast('Đang tạo câu trả lời, vui lòng chờ...'); return; }
+    const chat = getActiveChat();
+    if (!chat) return;
+    const idx = chat.messages.findIndex(m => m.id === msgId);
+    if (idx < 0) return;
+
+    let uIdx = -1;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (chat.messages[i].role === 'user') { uIdx = i; break; }
+    }
+    if (uIdx < 0) return;
+
+    const userMsg = chat.messages[uIdx];
+    const toRemove = chat.messages.slice(uIdx);
+    toRemove.forEach(m => document.querySelector(`[data-msg-id="${m.id}"]`)?.remove());
+    chat.messages.splice(uIdx);
+    chat.updatedAt = Date.now();
+    db.put('chats', chat).catch(console.error);
+    emit('chats-changed');
+
+    await sendMessage(userMsg.content, userMsg.image);
+  }
+
+  function rateMessage(msgId, type) {
+    const chat = getActiveChat();
+    if (!chat) return;
+    const msg = chat.messages.find(m => m.id === msgId);
+    if (!msg) return;
+
+    const prevUser = getPrevUserMessage(chat, msgId);
+    const promptText = prevUser?.content || '';
+    const answerText = (msg.content || '').slice(0, 220);
+
+    if (msg.feedback === type) {
+      msg.feedback = null;
+      showToast('Đã bỏ đánh giá');
+    } else {
+      msg.feedback = type;
+      if (type === 'like') {
+        addNode(
+          `Người dùng THÍCH câu trả lời cho: "${promptText.slice(0, 140)}". Hãy giữ phong cách và cách trình bày tương tự cho các câu hỏi liên quan.`,
+          { category: 'feedback-like', importance: 7, boost: true, extraKeywords: promptText + ' ' + answerText }
+        );
+        showToast('👍 Đã lưu vào bộ nhớ');
+      } else {
+        addNode(
+          `Người dùng KHÔNG THÍCH câu trả lời cho: "${promptText.slice(0, 140)}". Hãy tránh cách trả lời này, thay đổi cách trình bày hoặc hỏi lại nếu chưa rõ.`,
+          { category: 'feedback-dislike', importance: 8, boost: true, extraKeywords: promptText + ' ' + answerText }
+        );
+        showToast('👎 Đã ghi nhận để cải thiện');
+      }
+    }
+
+    chat.updatedAt = Date.now();
+    db.put('chats', chat).catch(console.error);
+
+    const wrap = document.querySelector(`[data-msg-id="${msgId}"]`);
+    if (wrap) {
+      wrap.querySelectorAll('.msg-action-btn[data-rate]').forEach(b => {
+        b.classList.toggle('like-active', msg.feedback === 'like' && b.dataset.rate === 'like');
+        b.classList.toggle('dislike-active', msg.feedback === 'dislike' && b.dataset.rate === 'dislike');
+      });
+    }
+  }
+
+  function renderMsgActions(actionsEl, msg) {
+    if (!actionsEl) return;
+    actionsEl.innerHTML = '';
+
+    const mkBtn = (cls, title, svg, onClick) => {
+      const b = document.createElement('button');
+      b.className = 'msg-action-btn' + (cls ? ' ' + cls : '');
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.innerHTML = svg;
+      b.onclick = onClick;
+      return b;
+    };
+
+    // Copy (icon-only)
+    const copyBtn = mkBtn('', 'Copy câu trả lời', ICONS.copy, () => {
+      navigator.clipboard.writeText(msg.content || '').then(() => {
+        copyBtn.classList.add('copied');
+        showToast('📋 Đã copy');
+        setTimeout(() => copyBtn.classList.remove('copied'), 1200);
+      });
+    });
+    actionsEl.appendChild(copyBtn);
+
+    // Làm lại (icon-only)
+    const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => regenerateMessage(msg.id));
+    actionsEl.appendChild(regenBtn);
+
+    // Thích
+    const likeBtn = mkBtn('rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''), 'Thích câu trả lời', ICONS.thumbUp, () => rateMessage(msg.id, 'like'));
+    likeBtn.dataset.rate = 'like';
+    actionsEl.appendChild(likeBtn);
+
+    // Không thích
+    const dislikeBtn = mkBtn('rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''), 'Không thích câu trả lời', ICONS.thumbDown, () => rateMessage(msg.id, 'dislike'));
+    dislikeBtn.dataset.rate = 'dislike';
+    actionsEl.appendChild(dislikeBtn);
+  }
+
   function appendMsgDOM(msg, anim = true) {
     const inner = $('chat-inner'), w = document.createElement('div'); w.dataset.msgId = msg.id;
     if (msg.role === 'user') {
       w.className = 'msg-user' + (anim ? ' msg-animate-user' : '');
-      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${msg.content ? esc(msg.content) : ''}</div>`;
+      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${msg.content ? esc(msg.content) : ''}</div>`;
     } else {
       w.className = 'msg-ai' + (anim ? ' msg-animate-ai' : '');
       w.innerHTML = `<div class="msg-ai-avatar nebul-core">${avatarMini()}</div><div class="msg-ai-body"><div class="msg-ai-label">Astra Genius</div><div class="msg-ai-content markdown-body"></div><div class="msg-actions"></div></div>`;
@@ -637,12 +785,13 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
         finalizeRender(c);
         enhanceCodeBlocks(c);
         processEssayBlocks(c);
+        renderMsgActions(w.querySelector('.msg-actions'), msg);
       }
     }
     inner.appendChild(w);
     w.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       const a = b.dataset.a;
-      if (a === 'copy') navigator.clipboard.writeText(msg.content || '');
+      if (a === 'copy') navigator.clipboard.writeText(msg.content || '').then(() => showToast('📋 Đã copy'));
       if (a === 'del') { const c = getActiveChat(); if (!c) return; c.messages = c.messages.filter(x => x.id !== msg.id); w.remove(); db.put('chats', c).catch(console.error); }
     });
     return w;
@@ -710,9 +859,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
           finalizeRender(contentEl);
           enhanceCodeBlocks(contentEl);
           processEssayBlocks(contentEl);
-          actionsEl.innerHTML = '';
-          const cb = document.createElement('button'); cb.className = 'msg-action-btn'; cb.innerHTML = `${ICONS.copy} Copy`; cb.onclick = () => navigator.clipboard.writeText(am.content);
-          actionsEl.appendChild(cb);
+          renderMsgActions(actionsEl, am);
           if (finalText && finalText.length > 10) addNode(finalText);
           chat.updatedAt = Date.now(); db.put('chats', chat).catch(console.error); emit('chats-changed');
           if (state.isNearBottom) scrollBottom(sc);
@@ -722,6 +869,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
           think.remove();
           am.content = '⚠️ ' + (e.message || 'Không kết nối được AI');
           renderMarkdown(am.content, contentEl);
+          renderMsgActions(actionsEl, am);
           if (state.isNearBottom) scrollBottom(sc);
           updateScrollBtn();
         }
@@ -835,9 +983,16 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       };
     } else if (state.activeTool === 'memory') {
       const render = () => {
-        body.innerHTML = `<p class="tool-note">${loadNodes().length} ký ức</p><textarea class="tool-textarea" id="mi" placeholder="Thêm ký ức..."></textarea><button class="tool-btn" id="ma" style="margin:6px 0 12px">Thêm</button><div id="ml"></div>`;
+        const nodes = loadNodes();
+        body.innerHTML = `<p class="tool-note">${nodes.length} ký ức</p><textarea class="tool-textarea" id="mi" placeholder="Thêm ký ức..."></textarea><button class="tool-btn" id="ma" style="margin:6px 0 12px">Thêm</button><div id="ml"></div>`;
         $('ma').onclick = () => { const v = $('mi').value.trim(); if (v) { addNode(v); render(); } };
-        const l = $('ml'); loadNodes().forEach(n => { const d = document.createElement('div'); d.className = 'tool-memory-item'; d.innerHTML = `<div class="tool-memory-content">${esc(n.content)}</div><button class="sb-icon-btn danger">🗑</button>`; d.querySelector('button').onclick = () => { saveNodes(loadNodes().filter(x => x.id !== n.id)); render(); }; l.appendChild(d); });
+        const l = $('ml');
+        loadNodes().forEach(n => {
+          const d = document.createElement('div'); d.className = 'tool-memory-item';
+          d.innerHTML = `<div class="tool-memory-content">${esc(n.content)}</div><div class="tool-memory-meta"><span class="tool-memory-cat">${esc(n.category || 'general')}</span><span>⭐ ${n.importance || 5}</span><button class="sb-icon-btn danger">🗑</button></div>`;
+          d.querySelector('button').onclick = () => { saveNodes(loadNodes().filter(x => x.id !== n.id)); render(); };
+          l.appendChild(d);
+        });
       }; render();
     } else if (state.activeTool === 'wordcount') {
       body.innerHTML = `<textarea class="tool-textarea" id="wi" rows="6" placeholder="Dán văn bản..."></textarea><button class="tool-btn" id="wg">Đếm</button><div class="tool-output" id="wo" style="margin-top:8px">0</div>`;
@@ -939,7 +1094,21 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     inp.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } };
     inp.oninput = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 176) + 'px'; };
     $('btn-stop').onclick = () => state.abortController?.abort();
-    $('regen-btn').onclick = async () => { const c = getActiveChat(); if (!c || state.streaming) return; const idx = [...c.messages].reverse().findIndex(m => m.role === 'user'); if (idx < 0) return; const i = c.messages.length - 1 - idx; const um = c.messages[i]; c.messages.splice(i + 1).forEach(m => document.querySelector(`[data-msg-id="${m.id}"]`)?.remove()); await sendMessage(um.content, um.image); };
+
+    // Nút làm lại toàn cục
+    $('regen-btn').onclick = async () => {
+      const c = getActiveChat();
+      if (!c || state.streaming || !c.messages.length) return;
+      const last = c.messages[c.messages.length - 1];
+      if (last.role === 'assistant') {
+        await regenerateMessage(last.id);
+      } else if (last.role === 'user') {
+        c.messages.pop();
+        document.querySelector(`[data-msg-id="${last.id}"]`)?.remove();
+        db.put('chats', c).catch(console.error);
+        await sendMessage(last.content, last.image);
+      }
+    };
 
     const am = $('attach-menu');
     $('attach-btn').onclick = e => { e.stopPropagation(); am?.classList.toggle('hidden'); };

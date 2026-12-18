@@ -1,12 +1,12 @@
 // ============================================================
 // ⚙️ DÁN API KEY POLLINATIONS CỦA BẠN VÀO ĐÂY (giữa 2 dấu nháy)
-// Lấy key miễn phí tại: https://enter.pollinations.ai/keys
+// Lấy key tại: https://enter.pollinations.ai/keys
 // ============================================================
 const POLLINATIONS_API_KEY = 'sk_qBhn90Fu46dlfYMyF1fRquAkLQR1cbYI';
 
 const USER_ID = 'local_user';
 const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
-const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral'];
+const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
 
 (function () {
   'use strict';
@@ -60,18 +60,18 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     streaming: false, abortController: null,
     expandedFolders: {}, searchQuery: '',
     activeTool: 'prompt', sidebarOpen: window.innerWidth > 768,
-    selectedImageBase64: null, isRecording: false
+    selectedImageBase64: null, selectedImageLabel: '', isRecording: false,
+    currentRun: null
   };
 
   const listeners = new Map();
   function subscribe(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, new Set()); listeners.get(ev).add(fn); }
   function emit(ev, p) { listeners.get(ev)?.forEach(fn => { try { fn(p); } catch (e) { console.error(e); } }); }
   function getActiveChat() { return state.chats.find(c => c.id === state.activeChatId) || null; }
-
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function debounce(fn, ms = 200) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
   function rafThrottle(fn) { let s = false, l; return (...a) => { l = a; if (s) return; s = true; requestAnimationFrame(() => { s = false; fn(...l); }); }; }
-  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function scrollBottom(el) { if (el) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; }); }
   function formatTime(ts) { const d = new Date(ts || Date.now()); const diff = Date.now() - d; if (diff < 60000) return 'vừa xong'; if (diff < 3600000) return Math.floor(diff / 60000) + ' phút trước'; if (diff < 86400000) return Math.floor(diff / 3600000) + ' giờ trước'; return d.toLocaleDateString('vi-VN'); }
 
@@ -103,7 +103,7 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
   };
 
   const STOP_WORDS = new Set(['the','a','an','is','are','was','were','to','of','in','on','at','for','with','and','or','but','this','that','it','i','you','we','they','my','your','our','là','và','của','có','cho','một','các','những','tôi','bạn','chúng','được','không','với','trong','này','đó','thì','mà','để','đã','đang','sẽ','như']);
-  function extractKeywords(t) { return Array.from(new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP_WORDS.has(w)))).slice(0, 12); }
+  function extractKeywords(t) { return Array.from(new Set(String(t || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP_WORDS.has(w)))).slice(0, 12); }
   function loadNodes() { try { return JSON.parse(localStorage.getItem('tm_brain_' + USER_ID) || '[]'); } catch { return []; } }
   function saveNodes(n) { try { localStorage.setItem('tm_brain_' + USER_ID, JSON.stringify(n.slice(0, 200))); } catch {} }
   function addNode(c) {
@@ -120,27 +120,86 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     return '\n\n=== NGỮ CẢNH BỘ NHỚ ===\n' + rel.map((x, i) => `${i + 1}. ${x.n.content}`).join('\n');
   }
 
-  async function isValidImage(file) {
-    const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return true;
-    if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return true;
-    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return true;
-    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return true;
-    return false;
+  // ============================================================
+  // XỬ LÝ ẢNH (đã sửa lỗi không tải ảnh được)
+  // ============================================================
+  function showImagePreview(dataUrl, label) {
+    state.selectedImageBase64 = dataUrl;
+    state.selectedImageLabel = label || 'Ảnh đã chọn';
+    const bar = document.getElementById('image-preview-bar');
+    const img = document.getElementById('image-preview');
+    const lab = document.getElementById('image-source-label');
+    if (img) img.src = dataUrl;
+    if (lab) lab.textContent = state.selectedImageLabel;
+    if (bar) { bar.classList.add('visible'); bar.style.display = 'flex'; }
   }
-  function compressImage(file, maxDim = 1024, q = 0.85) {
+
+  function clearImagePreview() {
+    state.selectedImageBase64 = null;
+    state.selectedImageLabel = '';
+    const bar = document.getElementById('image-preview-bar');
+    const img = document.getElementById('image-preview');
+    const inp = document.getElementById('image-input');
+    if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
+    if (img) img.src = '';
+    if (inp) inp.value = '';
+  }
+
+  function fileToDataUrl(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => rej(new Error('Không đọc được file ảnh'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  function loadImageElement(src) {
     return new Promise((res, rej) => {
       const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        const sc = Math.min(1, maxDim / Math.max(img.width, img.height));
-        c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        res(c.toDataURL('image/jpeg', q));
-      };
-      img.onerror = () => rej(new Error('Load failed'));
-      const r = new FileReader(); r.onload = () => { img.src = r.result; }; r.readAsDataURL(file);
+      img.onload = () => res(img);
+      img.onerror = () => rej(new Error('Không giải mã được ảnh'));
+      img.src = src;
     });
+  }
+
+  async function processImageFile(file, sourceLabel) {
+    if (!file) return;
+    const isImageMime = file.type && file.type.startsWith('image/');
+    const isImageExt = /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name || '');
+    if (!isImageMime && !isImageExt) {
+      alert('File này không phải là ảnh. Vui lòng chọn PNG, JPG, WEBP, GIF...');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      alert('Ảnh quá lớn (>25MB). Vui lòng chọn ảnh nhỏ hơn.');
+      return;
+    }
+    try {
+      const rawUrl = await fileToDataUrl(file);
+      // Thử nén ảnh; nếu lỗi thì giữ nguyên dataUrl gốc
+      let finalUrl = rawUrl;
+      try {
+        const img = await loadImageElement(rawUrl);
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round((img.width || 1) * scale));
+        c.height = Math.max(1, Math.round((img.height || 1) * scale));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const compressed = c.toDataURL('image/jpeg', 0.86);
+        if (compressed && compressed.startsWith('data:image/')) finalUrl = compressed;
+      } catch (compressErr) {
+        console.warn('Nén ảnh thất bại, dùng ảnh gốc:', compressErr);
+      }
+      showImagePreview(finalUrl, sourceLabel);
+    } catch (err) {
+      console.error(err);
+      alert('Không tải được ảnh: ' + (err.message || err));
+    }
   }
 
   function applyTheme(key) {
@@ -157,6 +216,209 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     });
   }
 
+  // ============================================================
+  // CODE RUNNER (HTML/CSS/JS + Python/C++/Java... qua Piston)
+  // ============================================================
+  const RUN_LANGUAGES = [
+    { id: 'auto', name: 'Tự động nhận diện' },
+    { id: 'html', name: 'HTML / CSS / JS (Web)' },
+    { id: 'javascript', name: 'JavaScript (Web)' },
+    { id: 'python', name: 'Python 3', piston: 'python', version: '3.10.0' },
+    { id: 'cpp', name: 'C++', piston: 'c++', version: '10.2.0' },
+    { id: 'c', name: 'C', piston: 'c', version: '10.2.0' },
+    { id: 'java', name: 'Java', piston: 'java', version: '15.0.2' },
+    { id: 'csharp', name: 'C#', piston: 'csharp', version: '6.12.0' },
+    { id: 'go', name: 'Go', piston: 'go', version: '1.16.2' },
+    { id: 'rust', name: 'Rust', piston: 'rust', version: '1.68.2' },
+    { id: 'php', name: 'PHP', piston: 'php', version: '8.2.3' },
+    { id: 'ruby', name: 'Ruby', piston: 'ruby', version: '3.0.1' }
+  ];
+
+  function detectLang(code, hint) {
+    const h = String(hint || '').toLowerCase().trim();
+    if (h && h !== 'auto' && h !== 'code' && h !== 'text') {
+      if (['html','htm'].includes(h)) return 'html';
+      if (['js','javascript','node'].includes(h)) return 'javascript';
+      if (['py','python','python3'].includes(h)) return 'python';
+      if (['cpp','c++','cc','cxx'].includes(h)) return 'cpp';
+      if (['c'].includes(h)) return 'c';
+      if (['java'].includes(h)) return 'java';
+      if (['cs','csharp','c#'].includes(h)) return 'csharp';
+      if (['go','golang'].includes(h)) return 'go';
+      if (['rs','rust'].includes(h)) return 'rust';
+      if (['php'].includes(h)) return 'php';
+      if (['rb','ruby'].includes(h)) return 'ruby';
+    }
+    const c = String(code || '');
+    if (/<!doctype|<html|<body|<div|<style|<script/i.test(c)) return 'html';
+    if (/\bdef\s+\w+\s*\(|print\s*\(/i.test(c) && !/function|const|let|var/.test(c)) return 'python';
+    if (/#include\s*<|int\s+main\s*\(/.test(c)) return /iostream|std::|cout/.test(c) ? 'cpp' : 'c';
+    if (/public\s+class\s+\w+|System\.out\.println/.test(c)) return 'java';
+    if (/console\.log|document\.|window\.|function\s+\w+|=>/.test(c)) return 'javascript';
+    return 'javascript';
+  }
+
+  function ensureCodeModalUI() {
+    const panel = document.querySelector('.code-modal-panel');
+    const header = document.querySelector('.code-modal-header');
+    const iframe = document.getElementById('code-runner-frame');
+    if (!panel || !iframe) return;
+    if (!document.getElementById('code-runner-toolbar')) {
+      const bar = document.createElement('div');
+      bar.id = 'code-runner-toolbar';
+      bar.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap;';
+      bar.innerHTML = `
+        <select id="code-lang-select" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border-2);background:var(--bg);color:var(--text);font-size:12px;"></select>
+        <button id="code-rerun-btn" style="padding:6px 14px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#0f172a;font-weight:600;font-size:12px;">▶ Chạy lại</button>
+        <span id="code-run-status" style="font-size:11px;color:var(--text-dim);margin-left:auto;"></span>
+      `;
+      panel.insertBefore(bar, iframe);
+      const sel = bar.querySelector('#code-lang-select');
+      RUN_LANGUAGES.forEach(l => {
+        const o = document.createElement('option'); o.value = l.id; o.textContent = l.name; sel.appendChild(o);
+      });
+      bar.querySelector('#code-rerun-btn').onclick = () => {
+        const cur = state.currentRun;
+        if (!cur) return;
+        const chosen = sel.value === 'auto' ? detectLang(cur.code, cur.lang) : sel.value;
+        runCode(cur.code, chosen);
+      };
+    }
+  }
+
+  function buildWebPreviewHTML(code, lang) {
+    const safeCode = String(code || '');
+    const consoleScript = `
+      <script>
+        (function(){
+          var box = document.getElementById('__console_out');
+          function append(type, args){
+            if(!box) return;
+            var line = document.createElement('div');
+            line.style.cssText = 'padding:4px 10px;border-bottom:1px solid rgba(255,255,255,.06);font-family:monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;' +
+              (type==='error'?'color:#f87171;':type==='warn'?'color:#fbbf24;':type==='info'?'color:#60a5fa;':'color:#e5e7eb;');
+            line.textContent = '[' + type.toUpperCase() + '] ' + args.map(function(x){
+              try { return typeof x === 'object' ? JSON.stringify(x, null, 2) : String(x); }
+              catch(e){ return String(x); }
+            }).join(' ');
+            box.appendChild(line);
+            box.scrollTop = box.scrollHeight;
+          }
+          ['log','warn','error','info'].forEach(function(k){
+            var orig = console[k];
+            console[k] = function(){ append(k, Array.prototype.slice.call(arguments)); if(orig) orig.apply(console, arguments); };
+          });
+          window.onerror = function(msg, src, line, col){
+            append('error', [msg + ' (dòng ' + line + ':' + col + ')']);
+          };
+          window.addEventListener('unhandledrejection', function(e){
+            append('error', ['Unhandled Promise: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)]);
+          });
+        })();
+      <\/script>
+    `;
+    if (lang === 'html') {
+      if (/<html/i.test(safeCode)) {
+        return safeCode.replace(/<body([^>]*)>/i, `<body$1><div id="__console_wrap" style="position:fixed;bottom:0;left:0;right:0;max-height:35%;overflow:auto;background:rgba(0,0,0,.88);color:#fff;z-index:99999;border-top:1px solid #333;"><div style="padding:4px 10px;background:#111;color:#fbbf24;font-size:11px;font-weight:bold;">Console</div><div id="__console_out"></div></div>${consoleScript}`)
+          .replace(/<\/body>/i, `${consoleScript}</body>`);
+      }
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:system-ui,sans-serif;padding:14px;} #__console_wrap{position:fixed;bottom:0;left:0;right:0;max-height:35%;overflow:auto;background:rgba(0,0,0,.88);color:#fff;border-top:1px solid #333;}</style></head><body>${safeCode}<div id="__console_wrap"><div style="padding:4px 10px;background:#111;color:#fbbf24;font-size:11px;font-weight:bold;">Console</div><div id="__console_out"></div></div>${consoleScript}</body></html>`;
+    }
+    // javascript
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+      body{margin:0;background:#0d1117;color:#e5e7eb;font-family:'JetBrains Mono',monospace;}
+      #__console_out{padding:12px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;}
+    </style></head><body>
+      <div style="padding:6px 12px;background:#111827;color:#fbbf24;font-size:11px;font-weight:700;border-bottom:1px solid #30363d;">JavaScript Console</div>
+      <div id="__console_out"></div>
+      ${consoleScript}
+      <script>
+        try {
+          ${safeCode}
+        } catch (err) {
+          console.error(err && err.stack ? err.stack : err);
+        }
+      <\/script>
+    </body></html>`;
+  }
+
+  function buildPistonOutputHTML(result, lang) {
+    const stdout = result?.run?.stdout || '';
+    const stderr = result?.run?.stderr || result?.compile?.stderr || '';
+    const compileOut = result?.compile?.stdout || '';
+    const code = result?.run?.code;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+      body{margin:0;background:#0d1117;color:#e5e7eb;font-family:'JetBrains Mono',Consolas,monospace;font-size:13px;}
+      .head{padding:8px 14px;background:#111827;color:#fbbf24;font-weight:700;border-bottom:1px solid #30363d;}
+      .sec{padding:10px 14px;border-bottom:1px solid #21262d;}
+      .label{font-size:11px;color:#9ca3af;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;}
+      pre{margin:0;white-space:pre-wrap;word-break:break-word;}
+      .out{color:#86efac;} .err{color:#f87171;}
+    </style></head><body>
+      <div class="head">Kết quả chạy ${esc(lang)} ${code !== undefined ? '· exit code: ' + code : ''}</div>
+      ${compileOut ? `<div class="sec"><div class="label">Compile Output</div><pre class="out">${esc(compileOut)}</pre></div>` : ''}
+      ${stdout ? `<div class="sec"><div class="label">Output (stdout)</div><pre class="out">${esc(stdout)}</pre></div>` : ''}
+      ${stderr ? `<div class="sec"><div class="label">Error (stderr)</div><pre class="err">${esc(stderr)}</pre></div>` : ''}
+      ${!stdout && !stderr && !compileOut ? `<div class="sec"><pre style="color:#9ca3af;">(Chương trình chạy xong, không có output)</pre></div>` : ''}
+    </body></html>`;
+  }
+
+  async function runCode(code, langHint) {
+    ensureCodeModalUI();
+    const modal = document.getElementById('code-modal');
+    const frame = document.getElementById('code-runner-frame');
+    const sel = document.getElementById('code-lang-select');
+    const status = document.getElementById('code-run-status');
+    if (!modal || !frame) { alert('Không tìm thấy khung chạy code trong index.html'); return; }
+
+    const lang = detectLang(code, langHint);
+    state.currentRun = { code, lang };
+    if (sel) sel.value = lang;
+    modal.classList.add('active');
+
+    if (lang === 'html' || lang === 'javascript') {
+      if (status) status.textContent = 'Đang chạy web...';
+      frame.srcdoc = buildWebPreviewHTML(code, lang);
+      setTimeout(() => { if (status) status.textContent = 'Đã chạy xong'; }, 400);
+      return;
+    }
+
+    const info = RUN_LANGUAGES.find(x => x.id === lang && x.piston);
+    if (!info) {
+      frame.srcdoc = `<pre style="padding:16px;font-family:monospace;">Không hỗ trợ chạy ngôn ngữ: ${esc(lang)}</pre>`;
+      return;
+    }
+    if (status) status.textContent = `Đang gửi code ${info.name} lên server...`;
+    frame.srcdoc = `<!DOCTYPE html><html><body style="margin:0;background:#0d1117;color:#fbbf24;font-family:monospace;padding:16px;">⏳ Đang chạy ${esc(info.name)}...</body></html>`;
+
+    try {
+      const res = await fetch(PISTON_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language: info.piston,
+          version: info.version || '*',
+          files: [{ content: code }]
+        })
+      });
+      if (!res.ok) throw new Error('Piston HTTP ' + res.status);
+      const data = await res.json();
+      if (data.message && !data.run) throw new Error(data.message);
+      frame.srcdoc = buildPistonOutputHTML(data, info.name);
+      if (status) status.textContent = 'Đã chạy xong';
+    } catch (err) {
+      frame.srcdoc = `<!DOCTYPE html><html><body style="margin:0;background:#0d1117;color:#f87171;font-family:monospace;padding:16px;white-space:pre-wrap;">⚠️ Lỗi khi chạy code:\n${esc(err.message || err)}\n\nLưu ý: Piston API có thể giới hạn tần suất (rate limit) hoặc bị chặn mạng. Thử lại sau ít giây hoặc dùng HTML/JS để chạy trực tiếp.</body></html>`;
+      if (status) status.textContent = 'Lỗi';
+    }
+  }
+
+  function openCodeRunner(code, lang) {
+    runCode(code, lang);
+  }
+
+  // ============================================================
+  // RENDER MARKDOWN + CODE BLOCKS + ESSAY
+  // ============================================================
   let mermaidInit = false;
   function renderMarkdown(text, el) {
     if (!window.marked || !window.DOMPurify) { el.textContent = text; return; }
@@ -177,17 +439,21 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
   function enhanceCodeBlocks(el) {
     el.querySelectorAll('pre > code').forEach(c => {
       const pre = c.parentElement; if (pre.parentElement?.classList.contains('code-wrap')) return;
-      const lang = (c.className.match(/language-(\w+)/) || [])[1] || '';
+      if (c.classList.contains('language-essay') || c.classList.contains('language-mermaid')) return;
+      const lang = (c.className.match(/language-([\w+#-]+)/) || [])[1] || '';
       const w = document.createElement('div'); w.className = 'code-wrap';
-      const h = document.createElement('div'); h.className = 'code-head'; h.innerHTML = `<span>${lang || 'code'}</span>`;
+      const h = document.createElement('div'); h.className = 'code-head'; h.innerHTML = `<span>${esc(lang || 'code')}</span>`;
       const a = document.createElement('div'); a.className = 'code-head-actions';
+
       const b = document.createElement('button'); b.className = 'code-btn'; b.textContent = 'Copy';
       b.onclick = () => navigator.clipboard.writeText(c.textContent).then(() => { b.textContent = '✓'; setTimeout(() => b.textContent = 'Copy', 1200); });
       a.appendChild(b);
-      if (['html','js','javascript'].includes(lang)) {
-        const r = document.createElement('button'); r.className = 'code-btn run'; r.textContent = '▶ Run';
-        r.onclick = () => openCodeRunner(c.textContent, lang); a.appendChild(r);
-      }
+
+      // Nút Run cho MỌI ngôn ngữ (Web chạy trực tiếp, ngôn ngữ khác qua Piston)
+      const r = document.createElement('button'); r.className = 'code-btn run'; r.textContent = '▶ Run';
+      r.onclick = () => openCodeRunner(c.textContent, lang);
+      a.appendChild(r);
+
       h.appendChild(a); pre.parentNode.insertBefore(w, pre); w.appendChild(h); w.appendChild(pre);
     });
   }
@@ -206,9 +472,9 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
   const throttledRender = rafThrottle((t, el) => renderMarkdown(t, el));
 
   // ============================================================
-  // GỌI API POLLINATIONS GEN CÓ API KEY
+  // GỌI API POLLINATIONS GEN (HỖ TRỢ ẢNH / VISION)
   // ============================================================
-  async function streamChat({ messages, signal, onDelta, onDone, onError }) {
+  async function streamChat({ messages, signal, onDelta, onDone, onError, hasImage }) {
     const key = (typeof POLLINATIONS_API_KEY === 'string') ? POLLINATIONS_API_KEY.trim() : '';
     if (!key || key === 'DAN_API_KEY_CUA_BAN_VAO_DAY') {
       onError?.(new Error('Chưa dán API Key! Hãy mở file app.js và dán key vào dòng POLLINATIONS_API_KEY.'));
@@ -220,8 +486,12 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
       'Authorization': 'Bearer ' + key
     };
 
+    const textModels = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral'];
+    const visionModels = ['openai', 'openai-large', 'gemini', 'claude-hybridspace', 'openai-fast'];
+    const models = Array.from(new Set(hasImage ? [...visionModels, ...textModels] : textModels));
+
     let lastErr = null;
-    for (const model of AI_MODELS) {
+    for (const model of models) {
       try {
         const res = await fetch(AI_ENDPOINT, {
           method: 'POST',
@@ -240,7 +510,7 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
           let msg = `HTTP ${res.status}`;
           if (res.status === 401 || res.status === 403) msg = 'API Key không hợp lệ hoặc chưa kích hoạt (' + res.status + ')';
           else if (res.status === 402) msg = 'Tài khoản hết credit / hạn mức API (' + res.status + ')';
-          else if (errText) msg += ': ' + errText.slice(0, 140);
+          else if (errText) msg += ': ' + errText.slice(0, 160);
           lastErr = new Error(msg);
           if (res.status === 401 || res.status === 403 || res.status === 402) break;
           continue;
@@ -320,7 +590,7 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     const inner = $('chat-inner'), w = document.createElement('div'); w.dataset.msgId = msg.id;
     if (msg.role === 'user') {
       w.className = 'msg-user' + (anim ? ' msg-animate-user' : '');
-      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}">` : ''}${esc(msg.content)}</div>`;
+      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${msg.content ? esc(msg.content) : ''}</div>`;
     } else {
       w.className = 'msg-ai' + (anim ? ' msg-animate-ai' : '');
       w.innerHTML = `<div class="msg-ai-avatar nebul-core">${avatarMini()}</div><div class="msg-ai-body"><div class="msg-ai-label">Astra Genius</div><div class="msg-ai-content markdown-body"></div><div class="msg-actions"></div></div>`;
@@ -340,7 +610,8 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
   async function sendMessage(text, image = null) {
     if (state.streaming) return;
     let chat = getActiveChat(); if (!chat) chat = createChat();
-    const um = { id: uid(), role: 'user', content: text, image, ts: Date.now() };
+    const finalText = text || (image ? 'Hãy mô tả và phân tích hình ảnh này.' : '');
+    const um = { id: uid(), role: 'user', content: finalText, image, ts: Date.now() };
     const am = { id: uid(), role: 'assistant', content: '', ts: Date.now() };
     chat.messages.push(um, am);
 
@@ -354,21 +625,32 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     contentEl.appendChild(think); scrollBottom($('chat-scroll'));
 
     state.streaming = true; state.abortController = new AbortController(); updateSendBtn();
-    if (chat.messages.filter(m => m.role === 'user').length === 1) { chat.title = text.slice(0, 40) || 'Ảnh'; emit('chats-changed'); }
+    if (chat.messages.filter(m => m.role === 'user').length === 1) { chat.title = (finalText || 'Ảnh').slice(0, 40); emit('chats-changed'); }
 
     const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
-    let sys = mode.instruction + MATH_INSTRUCTION + ESSAY_INSTRUCTION + (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) + buildMemoryContext(text);
+    let sys = mode.instruction + MATH_INSTRUCTION + ESSAY_INSTRUCTION + (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) + buildMemoryContext(finalText);
     const apiMsgs = [{ role: 'system', content: sys }];
     chat.messages.forEach(m => {
       if ((m.role === 'user' || m.role === 'assistant') && (m.content || m.image)) {
-        if (m.image) apiMsgs.push({ role: 'user', content: [{ type: 'text', text: m.content || 'Describe' }, { type: 'image_url', image_url: { url: m.image } }] });
-        else apiMsgs.push({ role: m.role, content: m.content });
+        if (m.image) {
+          apiMsgs.push({
+            role: 'user',
+            content: [
+              { type: 'text', text: m.content || 'Mô tả hình ảnh này.' },
+              { type: 'image_url', image_url: { url: m.image } }
+            ]
+          });
+        } else {
+          apiMsgs.push({ role: m.role, content: m.content });
+        }
       }
     });
 
     try {
       await streamChat({
-        messages: apiMsgs, signal: state.abortController.signal,
+        messages: apiMsgs,
+        signal: state.abortController.signal,
+        hasImage: !!image,
         onDelta: (_, full) => { think.remove(); throttledRender(full, contentEl); scrollBottom($('chat-scroll')); },
         onDone: (full) => {
           think.remove(); am.content = full || '(không có phản hồi)';
@@ -376,7 +658,7 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
           actionsEl.innerHTML = '';
           const cb = document.createElement('button'); cb.className = 'msg-action-btn'; cb.innerHTML = `${ICONS.copy} Copy`; cb.onclick = () => navigator.clipboard.writeText(am.content);
           actionsEl.appendChild(cb);
-          if (text && text.length > 10) addNode(text);
+          if (finalText && finalText.length > 10) addNode(finalText);
           chat.updatedAt = Date.now(); db.put('chats', chat).catch(console.error); emit('chats-changed');
         },
         onError: (e) => {
@@ -431,6 +713,9 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
   }
   function closeSidebar() { $('sidebar')?.classList.remove('open'); $('sidebar-overlay')?.classList.remove('show'); if (window.innerWidth > 768) $('sidebar')?.classList.add('collapsed'); state.sidebarOpen = false; }
 
+  // ============================================================
+  // CAMERA
+  // ============================================================
   let stream = null, facing = 'user', countdownOn = false, capBlob = null;
   async function openCamera() { $('camera-modal').classList.add('active'); await startCam(); }
   function closeCamera() { $('camera-modal').classList.remove('active'); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } $('camera-stage').classList.remove('review-mode'); $('camera-action-bar').style.display = 'none'; $('camera-controls').style.display = 'flex'; }
@@ -454,18 +739,53 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
   function openEssayEditor(text, body) {
     essayBodyEl = body; $('essay-editor-textarea').textContent = text; $('essay-word-count').textContent = text.trim().split(/\s+/).filter(Boolean).length + ' từ'; $('essay-editor-modal').classList.add('active');
   }
-  function openCodeRunner(code, lang) {
-    const f = $('code-runner-frame');
-    f.srcdoc = lang === 'html' ? code : `<!DOCTYPE html><html><body><div id="o"></div><script>const l=(...a)=>{const p=document.createElement('pre');p.textContent=a.join(' ');document.getElementById('o').appendChild(p)};console.log=l;try{${code}}catch(e){l(e.message)}<\/script></body></html>`;
-    $('code-modal').classList.add('active');
-  }
 
+  // ============================================================
+  // TOOLS PANEL
+  // ============================================================
   function renderTools() {
     const tabs = $('tool-tabs'), body = $('tool-body'); if (!tabs || !body) return;
-    const list = [['prompt','Prompt'],['wordcount','Đếm từ'],['text','Văn bản'],['memory','Memory'],['tts','Đọc']];
-    tabs.innerHTML = ''; list.forEach(([id, n]) => { const b = document.createElement('button'); b.className = 'tool-tab' + (state.activeTool === id ? ' active' : ''); b.textContent = n; b.onclick = () => { state.activeTool = id; renderTools(); }; tabs.appendChild(b); });
+    const list = [
+      ['run', 'Chạy Code'],
+      ['prompt', 'Prompt'],
+      ['wordcount', 'Đếm từ'],
+      ['text', 'Văn bản'],
+      ['memory', 'Memory'],
+      ['tts', 'Đọc']
+    ];
+    tabs.innerHTML = '';
+    list.forEach(([id, n]) => {
+      const b = document.createElement('button');
+      b.className = 'tool-tab' + (state.activeTool === id ? ' active' : '');
+      b.textContent = n;
+      b.onclick = () => { state.activeTool = id; renderTools(); };
+      tabs.appendChild(b);
+    });
     body.innerHTML = '';
-    if (state.activeTool === 'memory') {
+
+    if (state.activeTool === 'run') {
+      body.innerHTML = `
+        <p class="tool-note">Viết code và bấm Chạy. Hỗ trợ HTML/CSS/JS chạy trực tiếp, Python/C++/Java/C/Go/Rust/PHP/Ruby qua Piston API.</p>
+        <div class="tool-form-group">
+          <label class="tool-label">Ngôn ngữ</label>
+          <select id="tool-run-lang" class="tool-input"></select>
+        </div>
+        <div class="tool-form-group">
+          <label class="tool-label">Code</label>
+          <textarea id="tool-run-code" class="tool-textarea" rows="12" placeholder="console.log('Hello Astra!');"></textarea>
+        </div>
+        <button class="tool-btn" id="tool-run-btn">▶ Chạy Code</button>
+      `;
+      const sel = $('tool-run-lang');
+      RUN_LANGUAGES.forEach(l => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.name; sel.appendChild(o); });
+      sel.value = 'javascript';
+      $('tool-run-btn').onclick = () => {
+        const code = $('tool-run-code').value;
+        if (!code.trim()) return alert('Hãy nhập code trước');
+        const lang = sel.value === 'auto' ? detectLang(code) : sel.value;
+        openCodeRunner(code, lang);
+      };
+    } else if (state.activeTool === 'memory') {
       const render = () => {
         body.innerHTML = `<p class="tool-note">${loadNodes().length} ký ức</p><textarea class="tool-textarea" id="mi" placeholder="Thêm ký ức..."></textarea><button class="tool-btn" id="ma" style="margin:6px 0 12px">Thêm</button><div id="ml"></div>`;
         $('ma').onclick = () => { const v = $('mi').value.trim(); if (v) { addNode(v); render(); } };
@@ -498,6 +818,9 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     });
   }
 
+  // ============================================================
+  // INIT
+  // ============================================================
   function init() {
     const tpl = $('avatar-full-tpl');
     if (tpl) document.querySelectorAll('.nebul-core').forEach(el => { if (!el.querySelector('svg')) el.innerHTML = tpl.innerHTML; });
@@ -509,6 +832,7 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
 
     renderModeBar();
     renderSuggestions();
+    ensureCodeModalUI();
 
     $('btn-toggle-sidebar').onclick = toggleSidebar;
     if ($('btn-close-sidebar')) $('btn-close-sidebar').onclick = closeSidebar;
@@ -523,7 +847,7 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     $('btn-guide').onclick = () => $('guide-modal').classList.add('active');
     $('guide-close-btn').onclick = () => $('guide-modal').classList.remove('active');
     $('guide-modal').onclick = e => { if (e.target.id === 'guide-modal') e.target.classList.remove('active'); };
-    $('btn-settings').onclick = () => alert('Hãy mở file app.js để dán API Key. Đổi theme ở góc trên bên phải nhé!');
+    $('btn-settings').onclick = () => alert('Đổi theme ở góc trên bên phải. API Key được cấu hình trong file app.js.');
 
     const tb = $('tone-btn');
     const updTone = () => { $('tone-icon').textContent = state.tone === 'humor' ? '😎' : '🧐'; $('tone-label').textContent = state.tone === 'humor' ? 'Hài hước' : 'Nghiêm túc'; tb.classList.toggle('serious', state.tone === 'serious'); };
@@ -536,7 +860,7 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
       const t = inp.value.trim(), img = state.selectedImageBase64;
       if ((!t && !img) || state.streaming) return;
       inp.value = ''; inp.style.height = 'auto';
-      state.selectedImageBase64 = null; $('image-preview-bar').classList.remove('visible'); $('image-input').value = '';
+      clearImagePreview();
       await sendMessage(t, img);
     };
     $('btn-send').onclick = doSend;
@@ -545,22 +869,37 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     $('btn-stop').onclick = () => state.abortController?.abort();
     $('regen-btn').onclick = async () => { const c = getActiveChat(); if (!c || state.streaming) return; const idx = [...c.messages].reverse().findIndex(m => m.role === 'user'); if (idx < 0) return; const i = c.messages.length - 1 - idx; const um = c.messages[i]; c.messages.splice(i + 1).forEach(m => document.querySelector(`[data-msg-id="${m.id}"]`)?.remove()); await sendMessage(um.content, um.image); };
 
+    // Image attach & drag-drop & paste
     const am = $('attach-menu');
-    $('attach-btn').onclick = e => { e.stopPropagation(); am.classList.toggle('hidden'); };
+    $('attach-btn').onclick = e => { e.stopPropagation(); am?.classList.toggle('hidden'); };
     document.addEventListener('click', () => am?.classList.add('hidden'));
-    am.onclick = e => e.stopPropagation();
-    $('attach-library').onclick = () => { am.classList.add('hidden'); $('image-input').click(); };
-    $('attach-camera').onclick = () => { am.classList.add('hidden'); openCamera(); };
+    if (am) am.onclick = e => e.stopPropagation();
+    $('attach-library').onclick = () => { am?.classList.add('hidden'); $('image-input').click(); };
+    $('attach-camera').onclick = () => { am?.classList.add('hidden'); openCamera(); };
     $('image-input').onchange = async e => {
-      const f = e.target.files?.[0]; if (!f) return;
-      if (!await isValidImage(f)) return alert('File không phải ảnh hợp lệ');
-      const d = await compressImage(f); state.selectedImageBase64 = d; $('image-preview').src = d; $('image-preview-bar').classList.add('visible'); $('image-source-label').textContent = 'Ảnh từ thư viện';
+      const f = e.target.files?.[0];
+      await processImageFile(f, 'Ảnh từ thư viện');
+      e.target.value = '';
     };
-    $('img-remove-btn').onclick = () => { state.selectedImageBase64 = null; $('image-preview-bar').classList.remove('visible'); $('image-input').value = ''; };
+    $('img-remove-btn').onclick = clearImagePreview;
+
+    const inputArea = $('input-area') || $('input-box');
+    if (inputArea) {
+      ['dragenter', 'dragover'].forEach(ev => inputArea.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); inputArea.style.outline = '2px dashed var(--accent)'; }));
+      ['dragleave', 'drop'].forEach(ev => inputArea.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); inputArea.style.outline = ''; }));
+      inputArea.addEventListener('drop', async e => {
+        const f = e.dataTransfer?.files?.[0];
+        if (f) await processImageFile(f, 'Ảnh kéo thả');
+      });
+    }
+
     document.addEventListener('paste', async e => {
-      for (const it of (e.clipboardData?.items || [])) {
-        if (it.type.startsWith('image/')) {
-          const f = it.getAsFile(); if (f && await isValidImage(f)) { const d = await compressImage(f); state.selectedImageBase64 = d; $('image-preview').src = d; $('image-preview-bar').classList.add('visible'); $('image-source-label').textContent = 'Ảnh từ clipboard'; }
+      const items = e.clipboardData?.items || [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) await processImageFile(f, 'Ảnh từ clipboard');
+          break;
         }
       }
     });
@@ -569,7 +908,15 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
     $('shutter-btn').onclick = () => { if (countdownOn) { let n = 3; $('countdown-overlay').style.display = 'flex'; $('countdown-number').textContent = n; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); $('countdown-overlay').style.display = 'none'; capture(); } else $('countdown-number').textContent = n; }, 1000); } else capture(); };
     $('switch-camera-btn').onclick = () => startCam(facing === 'user' ? 'environment' : 'user');
     $('retake-btn').onclick = $('camera-retake-2').onclick = () => { $('camera-stage').classList.remove('review-mode'); $('camera-controls').style.display = 'flex'; $('camera-action-bar').style.display = 'none'; };
-    $('camera-use').onclick = () => { if (!capBlob) return; const r = new FileReader(); r.onload = () => { state.selectedImageBase64 = r.result; $('image-preview').src = r.result; $('image-preview-bar').classList.add('visible'); $('image-source-label').textContent = 'Ảnh từ camera'; closeCamera(); }; r.readAsDataURL(capBlob); };
+    $('camera-use').onclick = () => {
+      if (!capBlob) return;
+      const r = new FileReader();
+      r.onload = () => {
+        showImagePreview(r.result, 'Ảnh từ camera');
+        closeCamera();
+      };
+      r.readAsDataURL(capBlob);
+    };
     $('toggle-countdown').onclick = e => { countdownOn = !countdownOn; e.target.classList.toggle('active', countdownOn); e.target.textContent = `⏱ Đếm ngược: ${countdownOn ? 'Bật' : 'Tắt'}`; };
 
     document.querySelectorAll('[data-essay-cmd]').forEach(b => b.onclick = () => { document.execCommand(b.dataset.essayCmd, false, null); $('essay-editor-textarea').focus(); });
@@ -608,4 +955,4 @@ const AI_MODELS = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral']
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-})();
+})()

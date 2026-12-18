@@ -564,3 +564,354 @@ input, textarea, select { font-family: inherit; font-size: inherit; color: inher
   border-color: var(--accent);
   transform: translateY(-2px);
 }
+/* ============================================================
+   ✨ UI ENHANCEMENTS — ANIMATIONS & VISUAL POLISH
+   ============================================================ */
+
+/* ---------- 1. NỀN CHUYỂN ĐỘNG (AMBIENT) ---------- */
+body::before {
+  content: '';
+  position: fixed;
+  inset: -20%;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(251, 191, 36, 0.10), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(244, 114, 182, 0.10), transparent 45%),
+    radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.06), transparent 55%);
+  animation: ambientShift 24s ease-in-out infinite;
+}
+@keyframes ambientShift {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.12) rotate(3deg); }
+}
+#app { position: relative; z-index: 1; }
+
+/* ---------- 2. TOPBAR ---------- */
+#topbar {
+  position: relative;
+  border-bottom: none !important;
+}
+#topbar::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    var(--accent) 20%,
+    var(--accent-2) 50%,
+    var(--accent) 80%,
+    transparent 100%);
+  filter: blur(0.5px);
+  animation: topbarGlow 3s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes topbarGlow {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+.topbar-btn {
+  transition: background 0.2s, transform 0.15s, color 0.2s;
+}
+.topbar-btn:hover {
+  background: rgba(251, 191, 36, 0.15);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+.topbar-btn:active { transform: scale(0.9); }
+.topbar-btn svg {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.topbar-btn:hover svg {
+  transform: rotate(8deg) scale(1.1);
+}
+.logo-nebula {
+  filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.5));
+  animation: logoFloat 4s ease-in-out infinite;
+}
+@keyframes logoFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+/* ---------- 3. SIDEBAR ---------- */
+#sidebar {
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+              width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sb-item {
+  transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+.sb-item:hover {
+  transform: translateX(3px);
+  box-shadow: -3px 0 0 var(--accent);
+}
+.sb-item.active {
+  box-shadow: -3px 0 0 var(--accent), 0 0 20px -8px var(--accent);
+}
+.sb-new-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.2s;
+  box-shadow: 0 4px 16px -4px rgba(251, 191, 36, 0.4);
+}
+.sb-new-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -4px rgba(251, 191, 36, 0.6);
+}
+.sb-new-btn:active { transform: translateY(0) scale(0.97); }
+.sb-new-btn::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%;
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+  transition: left 0.6s;
+}
+.sb-new-btn:hover::before { left: 100%; }
+.sb-bottom-btn, .sb-backup-btn {
+  transition: background 0.15s, transform 0.15s, color 0.15s;
+}
+.sb-bottom-btn:hover, .sb-backup-btn:hover {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+/* ---------- 4. MODE CHIPS ---------- */
+.mode-chip {
+  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+}
+.mode-chip svg { transition: transform 0.25s; }
+.mode-chip:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 4px 12px -4px var(--accent);
+}
+.mode-chip:hover svg {
+  transform: rotate(-15deg) scale(1.15);
+}
+.mode-chip.active {
+  box-shadow: 0 4px 20px -4px var(--accent),
+              inset 0 1px 0 rgba(255,255,255,0.25);
+  animation: chipPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes chipPop {
+  0% { transform: scale(0.9); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- 5. MESSAGES ---------- */
+.msg-user-bubble {
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.msg-user-bubble:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px -6px rgba(251, 191, 36, 0.5);
+}
+.msg-ai-body {
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.msg-ai-body:hover {
+  border-color: rgba(251, 191, 36, 0.35);
+  box-shadow: 0 4px 24px -8px rgba(251, 191, 36, 0.3);
+}
+.msg-user.msg-animate-user {
+  animation: msgSlideUser 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes msgSlideUser {
+  0% { opacity: 0; transform: translateX(40px) scale(0.9); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+.msg-ai.msg-animate-ai {
+  animation: msgSlideAI 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes msgSlideAI {
+  0% { opacity: 0; transform: translateX(-40px) scale(0.9); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+.msg-ai-avatar {
+  animation: avatarBreathe 3s ease-in-out infinite;
+  transition: transform 0.3s;
+}
+@keyframes avatarBreathe {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.35)); }
+  50% { filter: drop-shadow(0 0 16px rgba(251, 191, 36, 0.7)); }
+}
+.msg-ai:hover .msg-ai-avatar {
+  transform: rotate(8deg) scale(1.12);
+}
+.thinking-dots span {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  animation: thinkBounce 1.4s ease-in-out infinite;
+}
+@keyframes thinkBounce {
+  0%, 80%, 100% { transform: translateY(0) scale(0.7); opacity: 0.4; }
+  40% { transform: translateY(-8px) scale(1.15); opacity: 1; }
+}
+
+/* ---------- 6. WELCOME ---------- */
+.suggestion-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+              background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  animation: suggIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.suggestion-btn:nth-child(1) { animation-delay: 0.05s; }
+.suggestion-btn:nth-child(2) { animation-delay: 0.12s; }
+.suggestion-btn:nth-child(3) { animation-delay: 0.19s; }
+.suggestion-btn:nth-child(4) { animation-delay: 0.26s; }
+.suggestion-btn:nth-child(5) { animation-delay: 0.33s; }
+@keyframes suggIn {
+  0% { opacity: 0; transform: translateY(20px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.suggestion-btn:hover {
+  transform: translateY(-3px) scale(1.02);
+  border-color: var(--accent);
+  box-shadow: 0 10px 28px -6px rgba(251, 191, 36, 0.4);
+}
+.suggestion-btn:hover .suggestion-arrow {
+  transform: translateX(5px);
+}
+.suggestion-arrow {
+  display: inline-block;
+  transition: transform 0.25s;
+}
+
+/* ---------- 7. INPUT AREA ---------- */
+#input-box {
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+#input-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.15),
+              0 8px 32px -8px rgba(251, 191, 36, 0.35);
+}
+.input-send-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.25s, opacity 0.2s;
+}
+.input-send-btn::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%;
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent);
+  transition: left 0.6s;
+}
+.input-send-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -4px rgba(251, 191, 36, 0.6);
+}
+.input-send-btn:hover:not(:disabled)::before { left: 100%; }
+.input-send-btn:active:not(:disabled) { transform: scale(0.96); }
+.input-send-btn svg { transition: transform 0.25s; }
+.input-send-btn:hover svg { transform: translateX(3px) rotate(-15deg); }
+.input-icon-btn {
+  transition: background 0.15s, transform 0.15s, color 0.15s;
+}
+.input-icon-btn:hover {
+  background: rgba(251, 191, 36, 0.15);
+  color: var(--accent);
+  transform: scale(1.12);
+}
+.input-icon-btn:active { transform: scale(0.9); }
+.input-icon-btn.recording {
+  background: #ef4444 !important;
+  color: #fff !important;
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.6);
+}
+.tone-btn {
+  transition: all 0.2s;
+  position: relative;
+}
+.tone-btn:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 4px 12px -4px var(--accent);
+}
+
+/* ---------- 8. MICRO-INTERACTIONS ---------- */
+.msg-action-btn, .code-btn, .tool-btn, .guide-close-btn, .sb-icon-btn {
+  transition: all 0.2s;
+}
+.msg-action-btn:active, .code-btn:active, .tool-btn:active,
+.guide-close-btn:active, .sb-icon-btn:active {
+  transform: scale(0.92);
+}
+.tool-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -6px var(--accent);
+}
+
+/* ---------- 9. NÚT CUỘN XUỐNG CUỐI ---------- */
+#scroll-bottom-btn.show {
+  animation: scrollBtnBounce 2s ease-in-out infinite;
+}
+@keyframes scrollBtnBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+#scroll-bottom-btn:hover {
+  background: var(--accent) !important;
+  color: #0f172a !important;
+  animation: none;
+}
+
+/* ---------- 10. MODALS ---------- */
+.guide-modal-overlay.active,
+#camera-modal.active,
+#essay-editor-modal.active,
+#code-modal.active {
+  animation: modalFadeIn 0.3s ease;
+}
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.guide-modal-content,
+.camera-panel,
+.code-modal-panel {
+  animation: modalPopIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes modalPopIn {
+  0% { opacity: 0; transform: scale(0.9) translateY(20px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ---------- 11. CODE BLOCKS ---------- */
+.code-wrap {
+  transition: box-shadow 0.25s, border-color 0.25s;
+}
+.code-wrap:hover {
+  box-shadow: 0 8px 28px -8px rgba(251, 191, 36, 0.25);
+}
+.code-btn:hover { transform: translateY(-1px); }
+
+/* ---------- 12. TOOL TABS & GUIDE CARDS ---------- */
+.tool-tab { transition: all 0.2s; }
+.tool-tab:hover {
+  transform: translateY(-1px);
+  color: var(--accent);
+}
+.guide-card {
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+.guide-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -8px rgba(0,0,0,0.5);
+}
+
+/* ---------- 13. TÔN TRỌNG "REDUCED MOTION" ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+        }

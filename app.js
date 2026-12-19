@@ -72,7 +72,24 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
   function getActiveChat() { return state.chats.find(c => c.id === state.activeChatId) || null; }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function debounce(fn, ms = 200) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
-  function rafThrottle(fn) { let s = false, l; return (...a) => { l = a; if (s) return; s = true; requestAnimationFrame(() => { s = false; fn(...l); }); }; }
+  function rafThrottle(fn) {
+    let scheduled = false, latestArgs, rafId = null;
+    const throttled = (...args) => {
+      latestArgs = args;
+      if (scheduled) return;
+      scheduled = true;
+      rafId = requestAnimationFrame(() => {
+        scheduled = false;
+        rafId = null;
+        fn(...latestArgs);
+      });
+    };
+    throttled.cancel = () => {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      scheduled = false;
+    };
+    return throttled;
+  }
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function formatTime(ts) { const d = new Date(ts || Date.now()); const diff = Date.now() - d; if (diff < 60000) return 'vừa xong'; if (diff < 3600000) return Math.floor(diff / 60000) + ' phút trước'; if (diff < 86400000) return Math.floor(diff / 3600000) + ' giờ trước'; return d.toLocaleDateString('vi-VN'); }
 
@@ -156,11 +173,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
   let toastTimer = null;
   function showToast(text) {
     let el = document.getElementById('astra-toast');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'astra-toast';
-      document.body.appendChild(el);
-    }
+    if (!el) { el = document.createElement('div'); el.id = 'astra-toast'; document.body.appendChild(el); }
     el.textContent = text;
     el.classList.add('show');
     clearTimeout(toastTimer);
@@ -470,7 +483,8 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
 
   function enhanceCodeBlocks(el) {
     el.querySelectorAll('pre > code').forEach(c => {
-      const pre = c.parentElement; if (pre.parentElement?.classList.contains('code-wrap')) return;
+      const pre = c.parentElement;
+      if (!pre || pre.closest('.code-wrap')) return;
       if (c.classList.contains('language-essay') || c.classList.contains('language-mermaid')) return;
 
       const lang = (c.className.match(/language-([\w+#-]+)/) || [])[1] || '';
@@ -538,10 +552,23 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     });
   }
 
-  const throttledRender = rafThrottle((t, el) => {
-    renderMarkdown(t, el);
-    updateScrollBtn();
-  });
+  function renderFinalAssistantContent(text, contentEl) {
+    contentEl.dataset.finalized = '1';
+    renderMarkdown(text, contentEl);
+    finalizeRender(contentEl);
+    enhanceCodeBlocks(contentEl);
+    processEssayBlocks(contentEl);
+  }
+
+  // Dùng riêng cho từng lượt stream để tránh rAF cũ ghi đè
+  function makeStreamRenderer(contentEl) {
+    const fn = rafThrottle((t) => {
+      if (contentEl.dataset.finalized === '1') return;
+      renderMarkdown(t, contentEl);
+      updateScrollBtn();
+    });
+    return fn;
+  }
 
   async function streamChat({ messages, signal, onDelta, onDone, onError, hasImage }) {
     const key = (typeof POLLINATIONS_API_KEY === 'string') ? POLLINATIONS_API_KEY.trim() : '';
@@ -653,9 +680,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     });
   }
 
-  // ============================================================
-  // NÚT HÀNH ĐỘNG TIN NHẮN AI: COPY / LÀM LẠI / ĐÁNH GIÁ
-  // ============================================================
   function getPrevUserMessage(chat, msgId) {
     if (!chat) return null;
     const idx = chat.messages.findIndex(m => m.id === msgId);
@@ -746,7 +770,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       return b;
     };
 
-    // Copy (icon-only)
     const copyBtn = mkBtn('', 'Copy câu trả lời', ICONS.copy, () => {
       navigator.clipboard.writeText(msg.content || '').then(() => {
         copyBtn.classList.add('copied');
@@ -756,16 +779,13 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     });
     actionsEl.appendChild(copyBtn);
 
-    // Làm lại (icon-only)
     const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => regenerateMessage(msg.id));
     actionsEl.appendChild(regenBtn);
 
-    // Thích
     const likeBtn = mkBtn('rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''), 'Thích câu trả lời', ICONS.thumbUp, () => rateMessage(msg.id, 'like'));
     likeBtn.dataset.rate = 'like';
     actionsEl.appendChild(likeBtn);
 
-    // Không thích
     const dislikeBtn = mkBtn('rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''), 'Không thích câu trả lời', ICONS.thumbDown, () => rateMessage(msg.id, 'dislike'));
     dislikeBtn.dataset.rate = 'dislike';
     actionsEl.appendChild(dislikeBtn);
@@ -781,10 +801,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       w.innerHTML = `<div class="msg-ai-avatar nebul-core">${avatarMini()}</div><div class="msg-ai-body"><div class="msg-ai-label">Astra Genius</div><div class="msg-ai-content markdown-body"></div><div class="msg-actions"></div></div>`;
       if (msg.content) {
         const c = w.querySelector('.msg-ai-content');
-        renderMarkdown(msg.content, c);
-        finalizeRender(c);
-        enhanceCodeBlocks(c);
-        processEssayBlocks(c);
+        renderFinalAssistantContent(msg.content, c);
         renderMsgActions(w.querySelector('.msg-actions'), msg);
       }
     }
@@ -841,6 +858,9 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       }
     });
 
+    // Bộ render riêng cho lượt này, có thể cancel
+    const streamRender = makeStreamRenderer(contentEl);
+
     try {
       await streamChat({
         messages: apiMsgs,
@@ -848,17 +868,16 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
         hasImage: !!image,
         onDelta: (_, full) => {
           think.remove();
-          throttledRender(full, contentEl);
+          streamRender(full);
           if (state.isNearBottom) scrollBottom(sc);
           updateScrollBtn();
         },
         onDone: (full) => {
+          // Hủy rAF còn treo trước khi render bản cuối
+          streamRender.cancel();
           think.remove();
           am.content = full || '(không có phản hồi)';
-          renderMarkdown(am.content, contentEl);
-          finalizeRender(contentEl);
-          enhanceCodeBlocks(contentEl);
-          processEssayBlocks(contentEl);
+          renderFinalAssistantContent(am.content, contentEl);
           renderMsgActions(actionsEl, am);
           if (finalText && finalText.length > 10) addNode(finalText);
           chat.updatedAt = Date.now(); db.put('chats', chat).catch(console.error); emit('chats-changed');
@@ -866,15 +885,17 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
           updateScrollBtn();
         },
         onError: (e) => {
+          streamRender.cancel();
           think.remove();
           am.content = '⚠️ ' + (e.message || 'Không kết nối được AI');
-          renderMarkdown(am.content, contentEl);
+          renderFinalAssistantContent(am.content, contentEl);
           renderMsgActions(actionsEl, am);
           if (state.isNearBottom) scrollBottom(sc);
           updateScrollBtn();
         }
       });
     } finally {
+      streamRender.cancel();
       state.streaming = false; state.abortController = null; updateSendBtn();
     }
   }
@@ -1095,7 +1116,6 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     inp.oninput = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 176) + 'px'; };
     $('btn-stop').onclick = () => state.abortController?.abort();
 
-    // Nút làm lại toàn cục
     $('regen-btn').onclick = async () => {
       const c = getActiveChat();
       if (!c || state.streaming || !c.messages.length) return;

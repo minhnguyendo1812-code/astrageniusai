@@ -1,84 +1,41 @@
-let currentBodyEl = null;
+import { normalizeText } from './utils.js';
 
+let essayBodyEl = null;
 const $ = id => document.getElementById(id);
 
-export function openEssayEditor(text, bodyEl) {
-  currentBodyEl = bodyEl;
-  const modal = $('essay-editor-modal');
-  const textarea = $('essay-editor-textarea');
-  textarea.textContent = text;
-  $('essay-word-count').textContent = countWords(text) + ' từ';
+export function openEssayEditor(text, body) {
+  essayBodyEl = body;
+  $('essay-editor-textarea').textContent = normalizeText(text);
+  $('essay-word-count').textContent = normalizeText(text).trim().split(/\s+/).filter(Boolean).length + ' từ';
   $('essay-save-status').textContent = 'Sẵn sàng';
-  modal.classList.add('active');
-  setTimeout(() => textarea.focus(), 100);
-}
-
-export function closeEssayEditor() {
-  $('essay-editor-modal').classList.remove('active');
-  currentBodyEl = null;
-}
-
-function countWords(text) {
-  return text.trim().split(/\s+/).filter(Boolean).length;
+  $('essay-editor-modal').classList.add('active');
 }
 
 export function initEssay() {
-  const textarea = $('essay-editor-textarea');
-  const saveStatus = $('essay-save-status');
-
-  // Toolbar commands
-  document.querySelectorAll('[data-essay-cmd]').forEach(btn => {
-    btn.onclick = () => {
-      document.execCommand(btn.dataset.essayCmd, false, null);
-      textarea.focus();
-    };
+  document.querySelectorAll('[data-essay-cmd]').forEach(b => b.onclick = () => {
+    document.execCommand(b.dataset.essayCmd, false, null);
+    $('essay-editor-textarea').focus();
   });
-  document.querySelectorAll('[data-essay-block]').forEach(btn => {
-    btn.onclick = () => {
-      document.execCommand('formatBlock', false, btn.dataset.essayBlock);
-      textarea.focus();
-    };
+  document.querySelectorAll('[data-essay-block]').forEach(b => b.onclick = () => {
+    document.execCommand('formatBlock', false, b.dataset.essayBlock);
+    $('essay-editor-textarea').focus();
   });
-  document.querySelectorAll('[data-essay-align]').forEach(btn => {
-    btn.onclick = () => {
-      document.execCommand(btn.dataset.essayAlign, false, null);
-      textarea.focus();
-    };
-  });
-
-  // Auto-save status on input
-  textarea.addEventListener('input', () => {
-    $('essay-word-count').textContent = countWords(textarea.textContent) + ' từ';
-    saveStatus.textContent = 'Chưa lưu...';
-    saveStatus.classList.remove('saved');
+  document.querySelectorAll('[data-essay-align]').forEach(b => b.onclick = () => {
+    document.execCommand(b.dataset.essayAlign, false, null);
+    $('essay-editor-textarea').focus();
   });
 
   $('essay-save').onclick = () => {
-    if (currentBodyEl) {
-      currentBodyEl.textContent = textarea.textContent;
-    }
-    saveStatus.textContent = '✓ Đã lưu';
-    saveStatus.classList.add('saved');
-    setTimeout(closeEssayEditor, 500);
+    if (essayBodyEl) essayBodyEl.textContent = normalizeText($('essay-editor-textarea').textContent);
+    $('essay-editor-modal').classList.remove('active');
   };
-
-  $('essay-copy').onclick = () => {
-    navigator.clipboard.writeText(textarea.textContent);
-    $('essay-copy').textContent = '✓ Đã copy';
-    setTimeout(() => $('essay-copy').textContent = '📋 Copy', 1500);
-  };
-
+  $('essay-editor-close').onclick = () => $('essay-editor-modal').classList.remove('active');
+  $('essay-copy').onclick = () => navigator.clipboard.writeText($('essay-editor-textarea').textContent);
   $('essay-download').onclick = () => {
-    const blob = new Blob([textarea.textContent], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
+    const bl = new Blob([$('essay-editor-textarea').textContent], { type: 'text/plain;charset=utf-8' });
+    const u = URL.createObjectURL(bl);
     const a = document.createElement('a');
-    a.href = url; a.download = 'bai-van.txt'; a.click();
-    URL.revokeObjectURL(url);
+    a.href = u; a.download = 'bai-van.txt'; a.click();
+    URL.revokeObjectURL(u);
   };
-
-  $('essay-editor-close').onclick = closeEssayEditor;
-
-  window.addEventListener('edit-essay', (e) => {
-    openEssayEditor(e.detail.text, e.detail.bodyEl);
-  });
 }

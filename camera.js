@@ -1,127 +1,79 @@
-let mediaStream = null;
-let currentFacingMode = 'user';
-let countdownEnabled = false;
-let capturedBlob = null;
+import { esc, showImagePreview } from './utils.js';
 
+let stream = null, facing = 'user', countdownOn = false, capBlob = null;
 const $ = id => document.getElementById(id);
 
-export async function openCamera() {
-  const modal = $('camera-modal');
-  modal.classList.add('active');
-  await startCamera();
-}
+export async function openCamera() { $('camera-modal').classList.add('active'); await startCam(); }
 
-export async function closeCamera() {
-  const modal = $('camera-modal');
-  modal.classList.remove('active');
-  stopCamera();
-  resetUI();
-}
-
-function resetUI() {
+export function closeCamera() {
+  $('camera-modal').classList.remove('active');
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   $('camera-stage').classList.remove('review-mode');
   $('camera-action-bar').style.display = 'none';
   $('camera-controls').style.display = 'flex';
-  $('camera-review-img').src = '';
-  capturedBlob = null;
+}
+
+async function startCam(mode = facing) {
+  if (stream) stream.getTracks().forEach(t => t.stop());
   $('camera-loading').classList.remove('hidden');
-  $('countdown-overlay').style.display = 'none';
-}
-
-async function startCamera(facingMode = currentFacingMode) {
-  stopCamera();
-  const loading = $('camera-loading');
-  loading.classList.remove('hidden');
   try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } },
-      audio: false
-    });
-    const video = $('camera-video');
-    video.srcObject = mediaStream;
-    const stage = $('camera-stage');
-    stage.classList.toggle('mirrored', facingMode === 'user');
-    loading.classList.add('hidden');
-    currentFacingMode = facingMode;
-  } catch (err) {
-    loading.innerHTML = `<span style="color:#ef4444">⚠️ Không mở được camera: ${err.message}</span>`;
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: mode } }, audio: false });
+    $('camera-video').srcObject = stream;
+    $('camera-stage').classList.toggle('mirrored', mode === 'user');
+    $('camera-loading').classList.add('hidden');
+    facing = mode;
+  } catch (e) {
+    $('camera-loading').innerHTML = `<span style="color:#ef4444">⚠️ Lỗi camera: ${esc(e.message)}</span>`;
   }
 }
 
-function stopCamera() {
-  if (mediaStream) {
-    mediaStream.getTracks().forEach(t => t.stop());
-    mediaStream = null;
-  }
-}
-
-async function capture() {
-  const video = $('camera-video');
-  const canvas = $('camera-canvas');
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  const ctx = canvas.getContext('2d');
-  if (currentFacingMode === 'user') {
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
-  }
-  ctx.drawImage(video, 0, 0);
-  canvas.toBlob(blob => {
-    capturedBlob = blob;
-    showReview(URL.createObjectURL(blob));
+function capture() {
+  const v = $('camera-video'), c = $('camera-canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  const ctx = c.getContext('2d');
+  if (facing === 'user') { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(v, 0, 0);
+  c.toBlob(b => {
+    capBlob = b;
+    $('camera-stage').classList.add('review-mode');
+    $('camera-review-img').src = URL.createObjectURL(b);
+    $('camera-controls').style.display = 'none';
+    $('camera-action-bar').style.display = 'flex';
   }, 'image/jpeg', 0.9);
-}
-
-function showReview(url) {
-  const stage = $('camera-stage');
-  stage.classList.add('review-mode');
-  $('camera-review-img').src = url;
-  $('camera-controls').style.display = 'none';
-  $('camera-action-bar').style.display = 'flex';
-}
-
-async function startCountdownAndCapture() {
-  const overlay = $('countdown-overlay');
-  const numEl = $('countdown-number');
-  overlay.style.display = 'flex';
-  for (let i = 3; i > 0; i--) {
-    numEl.textContent = i;
-    await new Promise(r => setTimeout(r, 1000));
-  }
-  overlay.style.display = 'none';
-  $('flash-overlay').classList.add('flash');
-  setTimeout(() => $('flash-overlay').classList.remove('flash'), 350);
-  await capture();
 }
 
 export function initCamera() {
   $('camera-close-btn').onclick = closeCamera;
-  $('shutter-btn').onclick = () => countdownEnabled ? startCountdownAndCapture() : capture();
-  $('switch-camera-btn').onclick = () => startCamera(currentFacingMode === 'user' ? 'environment' : 'user');
-  $('retake-btn').onclick = () => {
+  $('shutter-btn').onclick = () => {
+    if (countdownOn) {
+      let n = 3;
+      $('countdown-overlay').style.display = 'flex';
+      $('countdown-number').textContent = n;
+      const t = setInterval(() => {
+        n--;
+        if (n <= 0) { clearInterval(t); $('countdown-overlay').style.display = 'none'; capture(); }
+        else $('countdown-number').textContent = n;
+      }, 1000);
+    } else capture();
+  };
+  $('switch-camera-btn').onclick = () => startCam(facing === 'user' ? 'environment' : 'user');
+  $('retake-btn').onclick = $('camera-retake-2').onclick = () => {
     $('camera-stage').classList.remove('review-mode');
     $('camera-controls').style.display = 'flex';
     $('camera-action-bar').style.display = 'none';
   };
-  $('camera-retake-2').onclick = () => {
-    $('camera-stage').classList.remove('review-mode');
-    $('camera-controls').style.display = 'flex';
-    $('camera-action-bar').style.display = 'none';
-  };
-  $('camera-use').onclick = async () => {
-    if (!capturedBlob) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      window.dispatchEvent(new CustomEvent('image-selected', {
-        detail: { dataUrl: reader.result, source: 'camera' }
-      }));
+  $('camera-use').onclick = () => {
+    if (!capBlob) return;
+    const r = new FileReader();
+    r.onload = () => {
+      showImagePreview(r.result, 'Ảnh từ camera');
       closeCamera();
     };
-    reader.readAsDataURL(capturedBlob);
+    r.readAsDataURL(capBlob);
   };
-  $('toggle-countdown').onclick = (e) => {
-    countdownEnabled = !countdownEnabled;
-    e.target.classList.toggle('active', countdownEnabled);
-    e.target.textContent = `⏱ Đếm ngược: ${countdownEnabled ? 'Bật' : 'Tắt'}`;
+  $('toggle-countdown').onclick = e => {
+    countdownOn = !countdownOn;
+    e.target.classList.toggle('active', countdownOn);
+    e.target.textContent = `⏱ Đếm ngược: ${countdownOn ? 'Bật' : 'Tắt'}`;
   };
 }

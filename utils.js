@@ -203,3 +203,33 @@ export async function processImageFile(file, sourceLabel) {
     alert('Không tải được ảnh: ' + (err.message || err));
   }
 }
+export function compressImage(fileOrDataUrl, maxDim = 1280, quality = 0.86) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+        canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error('Không giải mã được ảnh'));
+    if (typeof fileOrDataUrl === 'string') {
+      img.src = fileOrDataUrl;
+    } else {
+      const reader = new FileReader();
+      reader.onload = () => { img.src = reader.result; };
+      reader.onerror = () => reject(new Error('Không đọc được file ảnh'));
+      reader.readAsDataURL(fileOrDataUrl);
+    }
+  });
+}

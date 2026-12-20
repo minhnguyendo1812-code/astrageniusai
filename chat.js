@@ -8,6 +8,7 @@ import { buildMemoryContext, recordUserQuery, recordFeedbackWithAI } from './mem
 import { uid, normalizeText, esc, scrollBottom, updateScrollBtn, showToast, formatChemFormulas } from './utils.js';
 import { ICONS } from './icons.js';
 import { renderRichText } from './renderer.js';
+import { webSearch } from './search.js';
 
 const $ = id => document.getElementById(id);
 
@@ -63,6 +64,18 @@ export function renderActiveChat() {
 }
 
 export function renderSuggestions() {
+  // Tự động tìm kiếm web nếu câu hỏi có dấu hiệu cần thông tin bên ngoài
+let searchContext = '';
+if (!extra.quizResult && finalText && finalText.length > 10) {
+  try {
+    const searchResult = await webSearch(finalText);
+    if (searchResult) {
+      searchContext = `\n\n=== THÔNG TIN TÌM KIẾM WEB ===\n${searchResult}\n(Dùng thông tin này để trả lời nếu liên quan, không cần nhắc lại nguồn trừ khi được hỏi.)`;
+    }
+  } catch (e) {
+    console.warn('Web search error:', e);
+  }
+}
   const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
   const el = $('welcome-suggestions');
   if (!el) return;
@@ -356,9 +369,9 @@ export async function sendMessage(text, image = null, extra = {}) {
 
   const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
   const sys = mode.instruction + MATH_INSTRUCTION + ESSAY_INSTRUCTION + QUIZ_INSTRUCTION +
-    (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
-    buildMemoryContext(finalText);
-  const apiMsgs = [{ role: 'system', content: sys }];
+  (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
+  buildMemoryContext(finalText) +
+  searchContext;
 
   for (let i = 0; i < chat.messages.length; i++) {
     const m = chat.messages[i];

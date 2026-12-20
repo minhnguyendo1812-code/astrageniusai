@@ -1368,3 +1368,111 @@ html[data-theme="LIGHT"] .quiz-confirm-btn {
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   line-height: 1.45;
 }
+/* ===== THẺ KẾT QUẢ QUIZ TRONG KHUNG CHAT ===== */
+.quiz-result-card {
+  margin: 12px 0;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(23, 30, 48, 0.96), rgba(15, 23, 42, 0.98));
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.55), 0 0 18px -8px rgba(251, 191, 36, 0.35);
+  padding: 14px 16px;
+  color: #e5e7eb;
+  max-width: min(620px, 100%);
+}
+html[data-theme="LIGHT"] .quiz-result-card {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.18);
+}
+.quiz-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.2);
+}
+html[data-theme="LIGHT"] .quiz-result-head {
+  border-bottom-color: #e2e8f0;
+}
+.quiz-result-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--accent);
+}
+html[data-theme="LIGHT"] .quiz-result-title {
+  color: #b45309;
+}
+.quiz-result-score {
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #0f172a;
+  white-space: nowrap;
+}
+.quiz-result-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.quiz-result-row {
+  position: relative;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+html[data-theme="LIGHT"] .quiz-result-row {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+.quiz-result-row.is-correct {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.08);
+}
+.quiz-result-row.is-wrong {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+}
+.quiz-result-q {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.quiz-result-a {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+html[data-theme="LIGHT"] .quiz-result-a {
+  color: #475569;
+}
+.quiz-result-mark {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.quiz-result-mark.ok {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+.quiz-result-mark.bad {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+.quiz-result-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(251, 191, 36, 0.25);
+  flex-wrap: wrap;
+}

@@ -1,311 +1,319 @@
 import { AI_MODES, THEMES } from './config.js';
 import { ICONS } from './icons.js';
 import { state, emit, subscribe } from './state.js';
-import { settings, migrateFromLocalStorage } from './storage.js';
-import { initThemes } from './themes.js';
-import { initChat, sendMessage, stopStreaming, regenerateLast, createChat, openChat, renderActiveChat, updateSendButton } from './chat.js';
-import { initSidebar, toggleSidebar, createFolder, exportData, importData, loadAllData, closeSidebar } from './sidebar.js';
+import { settings } from './storage.js';
+import {
+  normalizeText,
+  processImageFile,
+  clearImagePreview,
+  scrollBottom,
+  isNearBottom
+} from './utils.js';
+import {
+  initChat,
+  updateSendBtn,
+  renderActiveChat
+} from './chat.js';
+import {
+  initSidebar,
+  loadAllData,
+  renderSidebar,
+  toggleSidebar,
+  closeSidebar
+} from './sidebar.js';
 import { initCamera, openCamera } from './camera.js';
 import { initEssay } from './essay.js';
-import { initCodeRunner } from './code-runner.js';
-import { initVoice } from './voice.js';
 import { initTools } from './tools.js';
-import { normalizeText, debounce, processImageFile, clearImagePreview, scrollBottom, isNearBottom, updateScrollBtn } from './utils.js';
+import { openWorldbuildingQuizModal } from './quiz.js';
+import { initTour } from './tour.js';
 
-// Inject avatars into nebul-core elements
-function injectAvatars() {
-  const tpl = document.getElementById('avatar-full-tpl');
-  if (!tpl) return;
-  document.querySelectorAll('.nebul-core').forEach(el => {
-    if (el.querySelector('svg')) return;
-    el.innerHTML = tpl.innerHTML;
-    const svg = el.querySelector('svg');
-    if (svg) {
-      svg.style.width = '100%';
-      svg.style.height = '100%';
-    }
+function applyTheme(key) {
+  const t = THEMES[key] || THEMES.DARK;
+  Object.entries(t.vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+  document.documentElement.dataset.theme = key;
+  state.theme = key;
+  settings.set('theme', key);
+  initThemeMenu();
+}
+
+function initThemeMenu() {
+  const m = document.getElementById('theme-menu');
+  if (!m) return;
+  m.innerHTML = '';
+  Object.entries(THEMES).forEach(([k, t]) => {
+    const d = document.createElement('div');
+    d.className = 'theme-item' + (state.theme === k ? ' active' : '');
+    d.innerHTML = `<span>${t.name}</span> ${state.theme === k ? '✓' : ''}`;
+    d.onclick = () => applyTheme(k);
+    m.appendChild(d);
   });
 }
 
-// Render mode bar
 function renderModeBar() {
   const bar = document.getElementById('mode-bar');
   if (!bar) return;
   bar.innerHTML = '';
-  Object.entries(AI_MODES).forEach(([key, mode]) => {
-    const chip = document.createElement('button');
-    chip.className = 'mode-chip' + (state.mode === key ? ' active' : '');
-    chip.innerHTML = `${ICONS[mode.icon] || ''} ${mode.name}`;
-    chip.onclick = () => {
-      state.mode = key;
-      settings.set('mode', key);
+  Object.entries(AI_MODES).forEach(([k, m]) => {
+    const b = document.createElement('button');
+    b.className = 'mode-chip' + (state.mode === k ? ' active' : '');
+    b.innerHTML = `${ICONS[m.icon] || ''} ${m.name}`;
+    b.onclick = () => {
+      state.mode = k;
+      settings.set('mode', k);
       renderModeBar();
       emit('mode-changed');
     };
-    bar.appendChild(chip);
+    bar.appendChild(b);
   });
 }
 
-// Tone button
-function initToneBtn() {
-  const btn = document.getElementById('tone-btn');
-  const icon = document.getElementById('tone-icon');
-  const label = document.getElementById('tone-label');
-  const update = () => {
-    if (state.tone === 'humor') {
-      icon.textContent = '😎';
-      label.textContent = 'Hài hước';
-      btn.classList.remove('serious');
-    } else {
-      icon.textContent = '🧐';
-      label.textContent = 'Nghiêm túc';
-      btn.classList.add('serious');
-    }
-  };
-  btn.onclick = () => {
-    state.tone = state.tone === 'humor' ? 'serious' : 'humor';
-    settings.set('tone', state.tone);
-    update();
-  };
-  update();
-}
-
-// Sound button
-function initSoundBtn() {
-  const btn = document.getElementById('btn-sound');
-  const on = document.getElementById('sound-on-icon');
-  const off = document.getElementById('sound-off-icon');
-  const update = () => {
-    on.classList.toggle('hidden', !state.muted);
-    off.classList.toggle('hidden', state.muted);
-  };
-  btn.onclick = () => {
-    state.muted = !state.muted;
-    settings.set('muted', state.muted);
-    update();
-  };
-  update();
-}
-
-// Image input handling
-function initImageInput() {
-  const input = document.getElementById('image-input');
-  const attachBtn = document.getElementById('attach-btn');
-  const attachMenu = document.getElementById('attach-menu');
-  const attachLib = document.getElementById('attach-library');
-  const attachCam = document.getElementById('attach-camera');
-  const removeBtn = document.getElementById('img-remove-btn');
-  const previewBar = document.getElementById('image-preview-bar');
-  const previewImg = document.getElementById('image-preview');
-  const sourceLabel = document.getElementById('image-source-label');
-
-  const showPreview = (dataUrl, source) => {
-    state.selectedImageBase64 = dataUrl;
-    previewImg.src = dataUrl;
-    sourceLabel.textContent = source || 'Đã chọn ảnh';
-    previewBar.classList.add('visible');
-  };
-
-  const clearImage = () => {
-    state.selectedImageBase64 = null;
-    previewBar.classList.remove('visible');
-    previewImg.src = '';
-    if (input) input.value = '';
-  };
-
-  attachBtn.onclick = (e) => {
-    e.stopPropagation();
-    attachMenu.classList.toggle('hidden');
-  };
-  document.addEventListener('click', () => attachMenu.classList.add('hidden'));
-  attachMenu.addEventListener('click', e => e.stopPropagation());
-
-  attachLib.onclick = () => { input.click(); attachMenu.classList.add('hidden'); };
-  attachCam.onclick = async () => { attachMenu.classList.add('hidden'); await openCamera(); };
-
-  input.onchange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!await isValidImage(file)) {
-      alert('File không phải ảnh hợp lệ');
-      return;
-    }
-    try {
-      const compressed = await compressImage(file, 1024, 0.85);
-      showPreview(compressed, 'Ảnh từ thư viện');
-    } catch (err) {
-      alert('Không xử lý được ảnh: ' + err.message);
-    }
-  };
-
-  removeBtn.onclick = clearImage;
-
-  // Paste image
-  document.addEventListener('paste', async (e) => {
-    const items = e.clipboardData?.items || [];
-    for (const item of items) {
-      if (item.type.startsWith('image/')) {
-        const file = item.getAsFile();
-        if (!file) continue;
-        if (!await isValidImage(file)) continue;
-        try {
-          const compressed = await compressImage(file, 1024, 0.85);
-          showPreview(compressed, 'Ảnh từ clipboard');
-        } catch {}
-        break;
-      }
-    }
-  });
-
-  // Camera event
-  window.addEventListener('image-selected', async (e) => {
-    showPreview(e.detail.dataUrl, e.detail.source === 'camera' ? 'Ảnh từ camera' : 'Ảnh đã chọn');
+function injectAvatars() {
+  const tpl = document.getElementById('avatar-full-tpl');
+  if (!tpl) return;
+  document.querySelectorAll('.nebul-core').forEach(el => {
+    if (!el.querySelector('svg')) el.innerHTML = tpl.innerHTML;
   });
 }
 
-// Input send
-function initInput() {
-  const input = document.getElementById('chat-input');
-  const sendBtn = document.getElementById('btn-send');
-  const stopBtn = document.getElementById('btn-stop');
-  const regenBtn = document.getElementById('regen-btn');
-
-  const autoResize = () => {
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 176) + 'px';
-  };
-  input.addEventListener('input', autoResize);
-  autoResize();
+function initInputArea() {
+  const inp = document.getElementById('chat-input');
 
   const doSend = async () => {
-    const text = input.value.trim();
-    const image = state.selectedImageBase64;
-    if (!text && !image) return;
-    if (state.streaming) return;
-    input.value = '';
-    autoResize();
-    // Clear image
-    state.selectedImageBase64 = null;
-    document.getElementById('image-preview-bar').classList.remove('visible');
-    document.getElementById('image-input').value = '';
+    const t = normalizeText(inp.value.trim());
+    const img = state.selectedImageBase64;
+    if ((!t && !img) || state.streaming) return;
 
-    await sendMessage(text, image);
+    inp.value = '';
+    inp.style.height = 'auto';
+    clearImagePreview();
+
+    const chatMod = await import('./chat.js');
+    await chatMod.sendMessage(t, img);
   };
 
-  sendBtn.onclick = doSend;
-  input.addEventListener('keydown', (e) => {
+  document.getElementById('btn-send').onclick = doSend;
+  inp.onkeydown = e => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       doSend();
     }
-  });
+  };
+  inp.oninput = () => {
+    inp.style.height = 'auto';
+    inp.style.height = Math.min(inp.scrollHeight, 176) + 'px';
+  };
+  document.getElementById('btn-stop').onclick = () => state.abortController?.abort();
 
-  stopBtn.onclick = stopStreaming;
-  regenBtn.onclick = regenerateLast;
+  // Nút Quiz cạnh micro
+  const micBtn = document.getElementById('mic-btn');
+  if (micBtn && !document.getElementById('quiz-btn')) {
+    const qb = document.createElement('button');
+    qb.id = 'quiz-btn';
+    qb.className = 'input-icon-btn';
+    qb.title = 'Tạo Quiz / Biểu mẫu (Xây dựng thế giới truyện...)';
+    qb.innerHTML = ICONS.quiz;
+    qb.onclick = openWorldbuildingQuizModal;
+    micBtn.insertAdjacentElement('afterend', qb);
+  }
 
-  // Show regen button when there's chat history
-  subscribe('chats-changed', () => {
-    const chat = state.chats.find(c => c.id === state.activeChatId);
-    regenBtn.classList.toggle('hidden', !chat || chat.messages.length < 2);
-  });
-}
+  // Đính kèm ảnh
+  const am = document.getElementById('attach-menu');
+  document.getElementById('attach-btn').onclick = e => {
+    e.stopPropagation();
+    am?.classList.toggle('hidden');
+  };
+  document.addEventListener('click', () => am?.classList.add('hidden'));
+  if (am) am.onclick = e => e.stopPropagation();
 
-// Other buttons
-function initButtons() {
-  document.getElementById('btn-toggle-sidebar').onclick = toggleSidebar;
-  document.getElementById('btn-close-sidebar').onclick = closeSidebar;
-  document.getElementById('sidebar-overlay').onclick = closeSidebar;
-  document.getElementById('btn-new-chat').onclick = () => { createChat(); if (window.innerWidth <= 768) closeSidebar(); };
-  document.getElementById('btn-new-chat-2').onclick = () => { createChat(); if (window.innerWidth <= 768) closeSidebar(); };
-  document.getElementById('btn-new-folder').onclick = createFolder;
-  document.getElementById('btn-export').onclick = exportData;
-  document.getElementById('import-file').onchange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      await importData(file);
-      alert('Đã import dữ liệu thành công!');
-    } catch (err) {
-      alert('Lỗi import: ' + err.message);
-    }
+  document.getElementById('attach-library').onclick = () => {
+    am?.classList.add('hidden');
+    document.getElementById('image-input').click();
+  };
+  document.getElementById('attach-camera').onclick = () => {
+    am?.classList.add('hidden');
+    openCamera();
+  };
+  document.getElementById('image-input').onchange = async e => {
+    const f = e.target.files?.[0];
+    await processImageFile(f, 'Ảnh từ thư viện');
     e.target.value = '';
   };
+  document.getElementById('img-remove-btn').onclick = clearImagePreview;
 
-  // Guide modal
-  document.getElementById('btn-guide').onclick = () => {
-    document.getElementById('guide-modal').classList.add('active');
-  };
-  document.getElementById('guide-close-btn').onclick = () => {
-    document.getElementById('guide-modal').classList.remove('active');
-  };
-  document.getElementById('guide-modal').addEventListener('click', (e) => {
-    if (e.target.id === 'guide-modal') e.target.classList.remove('active');
-  });
-
-  // Memory modal (reuse tools panel with memory tab)
-  document.getElementById('btn-memory').onclick = () => {
-    import('./tools.js').then(m => {
-      document.getElementById('tool-panel').classList.remove('hidden');
-      document.getElementById('tool-overlay').classList.add('show');
-      state.activeTool = 'memory';
-      m.toggleTools?.();
-      // Simple: open tools and click memory tab
+  const inputArea = document.getElementById('input-area') || document.getElementById('input-box');
+  if (inputArea) {
+    ['dragenter', 'dragover'].forEach(ev => inputArea.addEventListener(ev, e => {
+      e.preventDefault();
+      e.stopPropagation();
+      inputArea.style.outline = '2px dashed var(--accent)';
+    }));
+    ['dragleave', 'drop'].forEach(ev => inputArea.addEventListener(ev, e => {
+      e.preventDefault();
+      e.stopPropagation();
+      inputArea.style.outline = '';
+    }));
+    inputArea.addEventListener('drop', async e => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) await processImageFile(f, 'Ảnh kéo thả');
     });
+  }
+
+  document.addEventListener('paste', async e => {
+    const items = e.clipboardData?.items || [];
+    for (const it of items) {
+      if (it.type && it.type.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f) await processImageFile(f, 'Ảnh từ clipboard');
+        break;
+      }
+    }
+  });
+}
+
+function initTopButtons() {
+  document.getElementById('btn-toggle-sidebar').onclick = toggleSidebar;
+  if (document.getElementById('btn-close-sidebar')) {
+    document.getElementById('btn-close-sidebar').onclick = closeSidebar;
+  }
+  document.getElementById('sidebar-overlay').onclick = closeSidebar;
+
+  document.getElementById('btn-guide').onclick = () =>
+    document.getElementById('guide-modal').classList.add('active');
+  document.getElementById('guide-close-btn').onclick = () =>
+    document.getElementById('guide-modal').classList.remove('active');
+  document.getElementById('guide-modal').onclick = e => {
+    if (e.target.id === 'guide-modal') e.target.classList.remove('active');
   };
-  document.getElementById('btn-settings').onclick = () => {
-    alert('Settings: hiện chưa có gì. Bạn có thể đổi theme, giọng điệu, âm thanh ở topbar.');
+  document.getElementById('btn-settings').onclick = () =>
+    alert('Đổi theme ở góc trên bên phải. API Key được cấu hình trong file config.js.');
+
+  const tb = document.getElementById('tone-btn');
+  const updTone = () => {
+    document.getElementById('tone-icon').textContent = state.tone === 'humor' ? '😎' : '🧐';
+    document.getElementById('tone-label').textContent = state.tone === 'humor' ? 'Hài hước' : 'Nghiêm túc';
+    tb.classList.toggle('serious', state.tone === 'serious');
+  };
+  tb.onclick = () => {
+    state.tone = state.tone === 'humor' ? 'serious' : 'humor';
+    settings.set('tone', state.tone);
+    updTone();
+  };
+  updTone();
+
+  const sb = document.getElementById('btn-sound');
+  const updSound = () => {
+    document.getElementById('sound-on-icon').classList.toggle('hidden', !state.muted);
+    document.getElementById('sound-off-icon').classList.toggle('hidden', state.muted);
+  };
+  sb.onclick = () => {
+    state.muted = !state.muted;
+    settings.set('muted', state.muted);
+    updSound();
+  };
+  updSound();
+
+  document.getElementById('regen-btn').onclick = () => emit('request-regenerate-last');
+  document.getElementById('code-modal-close').onclick = () => {
+    document.getElementById('code-modal').classList.remove('active');
+    document.getElementById('code-runner-frame').srcdoc = '';
   };
 }
 
-// Startup
+function initVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = document.getElementById('mic-btn');
+  const inp = document.getElementById('chat-input');
+
+  if (SR && micBtn) {
+    const rec = new SR();
+    rec.lang = 'vi-VN';
+    rec.onresult = e => {
+      const txt = Array.from(e.results).map(r => r[0].transcript).join('');
+      inp.value = normalizeText((inp.value + ' ' + txt).trim());
+      inp.dispatchEvent(new Event('input'));
+    };
+    rec.onend = () => {
+      state.isRecording = false;
+      micBtn.classList.remove('recording');
+    };
+    micBtn.onclick = () => {
+      if (state.isRecording) rec.stop();
+      else {
+        rec.start();
+        state.isRecording = true;
+        micBtn.classList.add('recording');
+      }
+    };
+  } else if (micBtn) {
+    micBtn.style.display = 'none';
+  }
+}
+
+function initScrollBtn() {
+  if (!document.getElementById('scroll-bottom-btn')) {
+    const btn = document.createElement('button');
+    btn.id = 'scroll-bottom-btn';
+    btn.title = 'Xuống cuối';
+    btn.innerHTML =
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+    const content = document.getElementById('content');
+    if (content) {
+      content.style.position = 'relative';
+      content.appendChild(btn);
+    }
+  }
+  const scrollBtn = document.getElementById('scroll-bottom-btn');
+  const chatSc = document.getElementById('chat-scroll');
+
+  if (scrollBtn) {
+    scrollBtn.onclick = () => {
+      scrollBottom(chatSc, true);
+      state.isNearBottom = true;
+      scrollBtn.classList.remove('show');
+    };
+  }
+  if (chatSc) {
+    chatSc.addEventListener(
+      'scroll',
+      () => {
+        const near = isNearBottom(chatSc);
+        state.isNearBottom = near;
+        scrollBtn?.classList.toggle('show', !near);
+      },
+      { passive: true }
+    );
+  }
+}
+
 async function boot() {
-  // Load settings
+  injectAvatars();
+
   state.mode = settings.get('mode', 'CHAT');
   state.tone = settings.get('tone', 'humor');
   state.muted = settings.get('muted', true);
 
-  // Migrate legacy
-  await migrateFromLocalStorage().catch(console.warn);
-
-  // Load data from IndexedDB
-  await loadAllData().catch(console.error);
-
-  // UI init
-  injectAvatars();
-  initThemes();
+  applyTheme(settings.get('theme', 'DARK'));
   renderModeBar();
-  initToneBtn();
-  initSoundBtn();
-  initImageInput();
-  initInput();
-  initButtons();
+  initTopButtons();
+  initInputArea();
+  initVoice();
+  initScrollBtn();
   initChat();
   initSidebar();
   initCamera();
   initEssay();
-  initCodeRunner();
-  initVoice();
   initTools();
 
-  // Render initial state
-  if (state.chats.length > 0 && state.activeChatId) {
-    renderActiveChat();
-  } else {
-    document.getElementById('welcome').classList.remove('hidden');
-  }
-  updateSendButton();
+  await loadAllData().catch(console.error);
+  renderSidebar();
+  renderActiveChat();
+  updateSendBtn();
 
-  // Subscribe
-  subscribe('active-chat-changed', renderActiveChat);
+  initTour();
 
-  // Sidebar responsive: on resize, ensure sidebar state
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 768 && !state.sidebarOpen) {
-      document.getElementById('sidebar').classList.remove('collapsed');
-    }
+  subscribe('request-open-chat', () => {
+    renderSidebar();
   });
-
-  console.log('%c✨ Astra Genius ready', 'color:#fbbf24;font-weight:bold;font-size:14px');
 }
 
 boot().catch(console.error);

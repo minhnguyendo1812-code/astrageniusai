@@ -1,83 +1,65 @@
-// IndexedDB for chats/folders + localStorage for settings
-const DB_NAME = 'astra_genius';
-const DB_VERSION = 1;
-let dbPromise = null;
-
+let dbp = null;
 function openDB() {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = (e) => {
+  if (dbp) return dbp;
+  dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('astra_genius', 1);
+    r.onupgradeneeded = e => {
       const db = e.target.result;
       if (!db.objectStoreNames.contains('chats')) db.createObjectStore('chats', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('folders')) db.createObjectStore('folders', { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
   });
-  return dbPromise;
+  return dbp;
 }
 
 export const db = {
-  async getAll(store) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const t = db.transaction(store, 'readonly');
-      const req = t.objectStore(store).getAll();
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+  async getAll(s) {
+    const d = await openDB();
+    return new Promise((res, rej) => {
+      const r = d.transaction(s, 'readonly').objectStore(s).getAll();
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
     });
   },
-  async put(store, value) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const t = db.transaction(store, 'readwrite');
-      t.objectStore(store).put(value);
-      t.oncomplete = () => resolve(value);
-      t.onerror = () => reject(t.error);
+  async put(s, v) {
+    const d = await openDB();
+    return new Promise((res, rej) => {
+      const t = d.transaction(s, 'readwrite');
+      t.objectStore(s).put(v);
+      t.oncomplete = () => res(v);
+      t.onerror = () => rej(t.error);
     });
   },
-  async delete(store, key) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const t = db.transaction(store, 'readwrite');
-      t.objectStore(store).delete(key);
-      t.oncomplete = () => resolve();
-      t.onerror = () => reject(t.error);
+  async del(s, k) {
+    const d = await openDB();
+    return new Promise((res, rej) => {
+      const t = d.transaction(s, 'readwrite');
+      t.objectStore(s).delete(k);
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
     });
   },
-  async clear(store) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const t = db.transaction(store, 'readwrite');
-      t.objectStore(store).clear();
-      t.oncomplete = () => resolve();
-      t.onerror = () => reject(t.error);
+  async clear(s) {
+    const d = await openDB();
+    return new Promise((res, rej) => {
+      const t = d.transaction(s, 'readwrite');
+      t.objectStore(s).clear();
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
     });
   }
 };
 
-// Settings via localStorage (small data)
 export const settings = {
-  get(key, def) {
-    try { const v = localStorage.getItem('tm_' + key); return v === null ? def : JSON.parse(v); }
-    catch { return def; }
+  get(k, d) {
+    try {
+      const v = localStorage.getItem('tm_' + k);
+      return v === null ? d : JSON.parse(v);
+    } catch { return d; }
   },
-  set(key, value) {
-    try { localStorage.setItem('tm_' + key, JSON.stringify(value)); } catch {}
+  set(k, v) {
+    try { localStorage.setItem('tm_' + k, JSON.stringify(v)); } catch {}
   }
 };
-
-// Migration from old localStorage keys (backward-compat)
-export async function migrateFromLocalStorage() {
-  const oldChats = localStorage.getItem('tm_chats');
-  if (oldChats) {
-    try {
-      const chats = JSON.parse(oldChats);
-      if (Array.isArray(chats)) {
-        for (const c of chats) await db.put('chats', c);
-        localStorage.removeItem('tm_chats');
-      }
-    } catch {}
-  }
-}

@@ -1,6 +1,11 @@
-// Constants, AI modes, prompts
+// ============================================================
+// ⚙️ DÁN API KEY POLLINATIONS THẬT CỦA BẠN VÀO ĐÂY
+// ============================================================
+export const POLLINATIONS_API_KEY = 'sk_qBhn90Fu46dlfYMyF1fRquAkLQR1cbYI';
+
 export const USER_ID = 'local_user';
-export const AI_ENDPOINT = 'https://text.pollinations.ai/openai';
+export const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
+export const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
 
 export const THEMES = {
   DARK: { name: 'Dark', vars: { '--bg': '#0a0a0a', '--bg-2': '#111827', '--surface': 'rgba(255,255,255,0.04)', '--surface-2': 'rgba(255,255,255,0.08)', '--border': 'rgba(255,255,255,0.08)', '--border-2': 'rgba(255,255,255,0.15)', '--text': '#e5e7eb', '--text-dim': '#9ca3af', '--accent': '#fbbf24', '--accent-2': '#f472b6', '--glow': '251,191,36' } },
@@ -22,10 +27,21 @@ export const AI_MODES = {
   RESEARCH: { name: 'Research', icon: 'search', instruction: 'You are Astra Genius, a research assistant. Provide well-structured, factual, balanced information. Organize with headers and bullets.', suggestions: ['Tóm tắt về biến đổi khí hậu', 'Lịch sử AI', 'So sánh frontend frameworks'] }
 };
 
-export const MATH_INSTRUCTION = "\n\n=== QUY TẮC CÔNG THỨC TOÁN ===\nKhi trình bày công thức toán học, LUÔN dùng cú pháp LaTeX: công thức trên cùng dòng đặt trong $...$ và công thức riêng một dòng đặt trong $$...$$. Không dùng ký hiệu Unicode thay cho LaTeX.";
+export const MATH_INSTRUCTION = "\n\n=== QUY TẮC CÔNG THỨC TOÁN & HÓA HỌC ===\nKhi trình bày công thức toán học hoặc phản ứng hóa học, LUÔN dùng cú pháp LaTeX chuẩn: $...$ cho cùng dòng và $$...$$ cho dòng riêng. Ví dụ hóa học: $2H_2 + O_2 \\rightarrow 2H_2O$, $CaCO_3 \\xrightarrow{t^o} CaO + CO_2$.";
+export const ESSAY_INSTRUCTION = "\n\n=== QUY TẮC BÀI VĂN ===\nKhi người dùng yêu cầu viết bài văn, đoạn văn dài, hãy đặt TOÀN BỘ nội dung vào trong khối ```essay ... ```.";
+export const QUIZ_INSTRUCTION = "\n\n=== QUY TẮC TẠO QUIZ / BIỂU MẪU ===\nKhi người dùng yêu cầu tạo quiz, bảng hỏi, khảo sát hoặc biểu mẫu, hãy trả về duy nhất một khối ```quiz ... ``` chứa JSON hợp lệ:\n{\"title\":\"Tên biểu mẫu\",\"confirmText\":\"Xác nhận\",\"questions\":[{\"id\":\"q1\",\"label\":\"1. Câu hỏi?\",\"type\":\"radio\",\"options\":[\"A\",\"B\"]},{\"id\":\"extra\",\"label\":\"Ý tưởng bổ sung (nếu có)\",\"type\":\"textarea\",\"placeholder\":\"Ví dụ: ...\"}]}\nQuan trọng: Công thức hóa học/toán học trong câu hỏi và đáp án phải viết dạng LaTeX $...$, ví dụ: $2H_2 + O_2 \\rightarrow 2H_2O$, $CaCO_3$, $Ca(OH)_2$. Không giải thích ngoài khối quiz.";
+export const PERSONALITY_HUMOR = "\n\n=== PHONG CÁCH — HÀI HƯỚC ===\n- Xưng 'mình' và gọi người dùng là 'bạn'.\n- Giọng điệu thoải mái, hài hước nhẹ nhàng.\n- Emoji vừa phải (1-2 cái mỗi đoạn).";
+export const PERSONALITY_SERIOUS = "\n\n=== PHONG CÁCH — NGHIÊM TÚC ===\n- Xưng 'tôi' và gọi người dùng là 'bạn'.\n- Giọng điệu trang trọng, chuyên nghiệp, súc tích.\n- Không dùng từ teen/gen Z, không emoji, không đùa cợt.";
 
-export const ESSAY_INSTRUCTION = "\n\n=== QUY TẮC BÀI VĂN ===\nKhi người dùng yêu cầu viết một bài văn, đoạn văn, bài luận, hoặc nội dung văn bản dài (từ 100 từ trở lên), hãy đặt TOÀN BỘ nội dung đó vào trong khối ```essay ... ``` (KHÔNG phải ```markdown hay ```text). Ví dụ:\n\n```essay\nNội dung bài văn ở đây...\n```\n\nSau khối essay, có thể thêm phần phân tích ngắn nếu cần, nhưng phần phân tích thì KHÔNG đặt trong khối essay.";
-
-export const PERSONALITY_HUMOR = "\n\n=== PHONG CÁCH — HÀI HƯỚC ===\n- Xưng 'mình' và gọi người dùng là 'bạn'.\n- Giọng điệu thoải mái, hài hước nhẹ nhàng nhưng KHÔNG lố bịch.\n- Thỉnh thoảng dùng từ ngữ gen Z: 'xịn sò', 'đỉnh chóp', 'chill', 'slay', 'vibe'... có chừng mực.\n- KHÔNG copy y nguyên hướng dẫn — diễn đạt bằng lời của mình.\n- Không dùng câu rập khuôn kiểu 'Tuyệt vời!', 'Câu hỏi hay đấy!' — vào thẳng vấn đề.\n- Vấn đề nghiêm túc (sức khỏe, học tập quan trọng): bỏ hài, trả lời tử tế.\n- Emoji vừa phải (1-2 cái mỗi đoạn).";
-
-export const PERSONALITY_SERIOUS = "\n\n=== PHONG CÁCH — NGHIÊM TÚC ===\n- Xưng 'tôi' và gọi người dùng là 'bạn'.\n- Giọng điệu trang trọng, chuyên nghiệp, súc tích.\n- Không dùng từ teen/gen Z, không emoji, không đùa cợt.\n- Trình bày rõ ràng, có cấu trúc.\n- Tập trung vào nội dung, tránh lan man.\n- Với vấn đề nhạy cảm, giữ thái độ tôn trọng và khách quan.";
+export const WORLDBUILDING_QUIZ = {
+  title: 'Xây dựng thế giới truyện',
+  confirmText: 'Xác nhận xây dựng thế giới truyện',
+  questions: [
+    { id: 'q1', label: '1. Thể loại chính của thế giới truyện?', type: 'radio', options: ['Kỳ ảo (Fantasy)', 'Tiên hiệp', 'Huyền huyễn', 'Khoa học viễn tưởng', 'Khác'] },
+    { id: 'q2', label: '2. Bối cảnh thời đại của thế giới?', type: 'radio', options: ['Cổ đại', 'Trung cổ', 'Cận hiện đại', 'Tương lai'] },
+    { id: 'q3', label: '3. Quy mô thế giới truyện?', type: 'radio', options: ['Một vương quốc / thành phố', 'Nhiều quốc gia', 'Nhiều hành tinh', 'Đa vũ trụ'] },
+    { id: 'q4', label: '4. Yếu tố nổi bật nhất trong thế giới?', type: 'radio', options: ['Phép thuật', 'Năng lực dị biệt', 'Công nghệ cao', 'Sinh vật huyền bí', 'Gia tộc / chính trị'] },
+    { id: 'q5', label: '5. Nhân vật chính bắt đầu câu chuyện ở độ tuổi nào?', type: 'radio', options: ['10–11', '12–13', '14–15', '16–17'] },
+    { id: 'extra', label: 'Ý tưởng bổ sung của bạn (nếu có)', type: 'textarea', placeholder: 'Ví dụ: Mình muốn thế giới có nhiều quốc gia, các gia tộc, sinh vật huyền bí...' }
+  ]
+};

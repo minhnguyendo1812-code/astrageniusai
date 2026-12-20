@@ -1,7 +1,7 @@
 import { state } from './state.js';
 import { loadNodes, saveNodes, addNode } from './memory.js';
 import { RUN_LANGUAGES, detectLang, openCodeRunner } from './code-runner.js';
-import { openWorldbuildingQuizModal, unpackQuizPacksInText } from './quiz.js';
+import { openQuizModal, openWorldbuildingQuizModal, unpackQuizPacksInText, getLastQuiz } from './quiz.js';
 import { esc, normalizeText, showToast } from './utils.js';
 
 const $ = id => document.getElementById(id);
@@ -32,9 +32,13 @@ export function renderTools() {
   body.innerHTML = '';
 
   if (state.activeTool === 'quiz') {
+    const lastQ = getLastQuiz();
     body.innerHTML = `
-      <p class="tool-note">Tạo biểu mẫu / quiz tương tác. Khi bấm xác nhận, câu trả lời được nén thành gói văn bản <code>[ASTRA-QUIZ-PACK]</code> và đưa thẳng vào khung chat.</p>
-      <button class="tool-btn" id="open-wb-quiz-btn" style="margin-bottom:10px">📝 Mở Quiz mẫu: Xây dựng thế giới truyện</button>
+      <p class="tool-note">Kết quả quiz sau khi xác nhận sẽ hiện thành thẻ trong khung chat và gửi luôn đáp án + điểm cho AI.</p>
+      <button class="tool-btn" id="open-last-quiz-btn" style="margin-bottom:10px">
+        📌 Mở Quiz gần nhất${lastQ ? ': ' + esc((lastQ.title || '').slice(0, 32)) : ' (chưa có)'}
+      </button>
+      <button class="tool-btn tool-btn-secondary" id="open-wb-quiz-btn" style="margin-bottom:10px">📖 Mở Quiz mẫu: Xây dựng thế giới truyện</button>
       <button class="tool-btn tool-btn-secondary" id="ask-ai-quiz-btn" style="margin-bottom:14px">🤖 Nhờ AI tạo Quiz / Biểu mẫu mới</button>
       <div class="tool-form-group">
         <label class="tool-label">Dán gói nén [ASTRA-QUIZ-PACK...] để giải nén</label>
@@ -43,10 +47,11 @@ export function renderTools() {
       </div>
       <div class="tool-output" id="unpack-output" style="display:none"></div>
     `;
+    $('open-last-quiz-btn').onclick = () => { closeTools(); openQuizModal(); };
     $('open-wb-quiz-btn').onclick = () => { closeTools(); openWorldbuildingQuizModal(); };
     $('ask-ai-quiz-btn').onclick = () => {
       const inp = $('chat-input');
-      inp.value = normalizeText('Hãy tạo cho mình một quiz / biểu mẫu gồm 5 câu hỏi trắc nghiệm và 1 ô ý tưởng bổ sung theo đúng định dạng khối ```quiz ... ``` để hiển thị tương tác.');
+      inp.value = normalizeText('Hãy tạo cho mình một quiz trắc nghiệm có đáp án đúng để tự chấm điểm, gồm 5 câu hỏi và 1 ô ý tưởng bổ sung, theo đúng định dạng khối ```quiz ... ```.');
       closeTools();
       inp.focus();
       inp.dispatchEvent(new Event('input'));

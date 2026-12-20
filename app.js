@@ -32,8 +32,22 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
 
   const MATH_INSTRUCTION = "\n\n=== QUY TẮC CÔNG THỨC TOÁN ===\nKhi trình bày công thức toán học, LUÔN dùng cú pháp LaTeX: công thức trên cùng dòng đặt trong $...$ và công thức riêng một dòng đặt trong $$...$$.";
   const ESSAY_INSTRUCTION = "\n\n=== QUY TẮC BÀI VĂN ===\nKhi người dùng yêu cầu viết bài văn, đoạn văn dài, hãy đặt TOÀN BỘ nội dung vào trong khối ```essay ... ```.";
+  const QUIZ_INSTRUCTION = "\n\n=== QUY TẮC TẠO QUIZ / BIỂU MẪU ===\nKhi người dùng yêu cầu tạo quiz, bảng hỏi, khảo sát hoặc biểu mẫu (ví dụ xây dựng thế giới truyện), hãy trả về duy nhất một khối ```quiz ... ``` chứa JSON hợp lệ theo cấu trúc:\n{\"title\":\"Tên biểu mẫu\",\"confirmText\":\"Xác nhận...\",\"questions\":[{\"id\":\"q1\",\"label\":\"1. Câu hỏi?\",\"type\":\"radio\",\"options\":[\"A\",\"B\"]},{\"id\":\"q2\",\"label\":\"2. Câu hỏi?\",\"type\":\"radio\",\"options\":[\"10–11\",\"12–13\",\"14–15\",\"16–17\"]},{\"id\":\"extra\",\"label\":\"Ý tưởng bổ sung của bạn (nếu có)\",\"type\":\"textarea\",\"placeholder\":\"Ví dụ: ...\"}]}\nCác type hợp lệ: radio, checkbox, textarea, text. Không giải thích dài dòng ngoài khối quiz.";
   const PERSONALITY_HUMOR = "\n\n=== PHONG CÁCH — HÀI HƯỚC ===\n- Xưng 'mình' và gọi người dùng là 'bạn'.\n- Giọng điệu thoải mái, hài hước nhẹ nhàng.\n- Emoji vừa phải (1-2 cái mỗi đoạn).";
   const PERSONALITY_SERIOUS = "\n\n=== PHONG CÁCH — NGHIÊM TÚC ===\n- Xưng 'tôi' và gọi người dùng là 'bạn'.\n- Giọng điệu trang trọng, chuyên nghiệp, súc tích.\n- Không dùng từ teen/gen Z, không emoji, không đùa cợt.";
+
+  const WORLDBUILDING_QUIZ = {
+    title: 'Xây dựng thế giới truyện',
+    confirmText: 'Xác nhận xây dựng thế giới truyện',
+    questions: [
+      { id: 'q1', label: '1. Thể loại chính của thế giới truyện?', type: 'radio', options: ['Kỳ ảo (Fantasy)', 'Tiên hiệp', 'Huyền huyễn', 'Khoa học viễn tưởng', 'Khác'] },
+      { id: 'q2', label: '2. Bối cảnh thời đại của thế giới?', type: 'radio', options: ['Cổ đại', 'Trung cổ', 'Cận hiện đại', 'Tương lai'] },
+      { id: 'q3', label: '3. Quy mô thế giới truyện?', type: 'radio', options: ['Một vương quốc / thành phố', 'Nhiều quốc gia', 'Nhiều hành tinh', 'Đa vũ trụ'] },
+      { id: 'q4', label: '4. Yếu tố nổi bật nhất trong thế giới?', type: 'radio', options: ['Phép thuật', 'Năng lực dị biệt', 'Công nghệ cao', 'Sinh vật huyền bí', 'Gia tộc / chính trị'] },
+      { id: 'q5', label: '5. Nhân vật chính bắt đầu câu chuyện ở độ tuổi nào?', type: 'radio', options: ['10–11', '12–13', '14–15', '16–17'] },
+      { id: 'extra', label: 'Ý tưởng bổ sung của bạn (nếu có)', type: 'textarea', placeholder: 'Ví dụ: Mình muốn thế giới có nhiều quốc gia, các gia tộc, sinh vật huyền bí...' }
+    ]
+  };
 
   const ICONS = {
     message: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
@@ -89,6 +103,23 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
       scheduled = false;
     };
     return throttled;
+  }
+  function timeThrottle(fn, ms = 60) {
+    let timer = null, latest = null;
+    const wrapped = (...args) => {
+      latest = args;
+      if (timer) return;
+      fn(...latest);
+      timer = setTimeout(() => {
+        timer = null;
+        if (latest) { fn(...latest); latest = null; }
+      }, ms);
+    };
+    wrapped.cancel = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      latest = null;
+    };
+    return wrapped;
   }
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function formatTime(ts) { const d = new Date(ts || Date.now()); const diff = Date.now() - d; if (diff < 60000) return 'vừa xong'; if (diff < 3600000) return Math.floor(diff / 60000) + ' phút trước'; if (diff < 86400000) return Math.floor(diff / 3600000) + ' giờ trước'; return d.toLocaleDateString('vi-VN'); }
@@ -180,6 +211,308 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
   }
 
+  // ============================================================
+  // QUIZ PACKING / UNPACKING (Gzip + Base64 dạng văn bản)
+  // ============================================================
+  async function gzipStringToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    if (typeof CompressionStream !== 'undefined') {
+      try {
+        const cs = new CompressionStream('gzip');
+        const writer = cs.writable.getWriter();
+        writer.write(bytes);
+        writer.close();
+        const buf = await new Response(cs.readable).arrayBuffer();
+        const arr = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+        return { mode: 'gz', data: btoa(bin) };
+      } catch (e) {
+        console.warn('CompressionStream failed:', e);
+      }
+    }
+    // Fallback UTF-8 base64
+    const utf8 = unescape(encodeURIComponent(str));
+    return { mode: 'raw', data: btoa(utf8) };
+  }
+
+  async function gunzipBase64ToStr(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (typeof DecompressionStream !== 'undefined') {
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const buf = await new Response(ds.readable).arrayBuffer();
+      return new TextDecoder().decode(buf);
+    }
+    return decodeURIComponent(escape(atob(b64)));
+  }
+
+  async function packQuizData(obj) {
+    const json = JSON.stringify(obj);
+    const { mode, data } = await gzipStringToBase64(json);
+    return `[ASTRA-QUIZ-PACK:v1:${mode}]${data}[/ASTRA-QUIZ-PACK]`;
+  }
+
+  function formatQuizReadable(data) {
+    const lines = [`📋 ${data.title || 'Biểu mẫu / Quiz'}${data.submittedAt ? ' — ' + new Date(data.submittedAt).toLocaleString('vi-VN') : ''}`];
+    (data.answers || []).forEach(a => {
+      const val = Array.isArray(a.value) ? a.value.join(', ') : (a.value || '(bỏ trống)');
+      lines.push(`• ${a.label}: ${val}`);
+    });
+    return lines.join('\n');
+  }
+
+  async function decodeQuizPackString(mode, b64) {
+    let jsonStr;
+    if (mode === 'gz') jsonStr = await gunzipBase64ToStr(b64);
+    else jsonStr = decodeURIComponent(escape(atob(b64)));
+    return JSON.parse(jsonStr);
+  }
+
+  async function unpackQuizPacksInText(text) {
+    const regex = /\[ASTRA-QUIZ-PACK:v1:(gz|raw)\]([\s\S]*?)\[\/ASTRA-QUIZ-PACK\]/g;
+    let match;
+    const parts = [];
+    while ((match = regex.exec(text || '')) !== null) {
+      try {
+        const data = await decodeQuizPackString(match[1], match[2].trim());
+        parts.push(formatQuizReadable(data));
+      } catch (e) {
+        parts.push('[Không giải nén được gói quiz: ' + e.message + ']');
+      }
+    }
+    return parts.join('\n\n');
+  }
+
+  function injectPackIntoInput(packText) {
+    const inp = document.getElementById('chat-input');
+    if (!inp) return;
+    inp.value = packText;
+    inp.dispatchEvent(new Event('input'));
+    inp.focus();
+    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch {}
+  }
+
+  // ============================================================
+  // QUIZ CARD RENDERER (dùng cho cả AI ```quiz và Modal Quiz)
+  // ============================================================
+  function createQuizCard(quiz, options = {}) {
+    const card = document.createElement('div');
+    card.className = 'quiz-card';
+    card.dataset.quizId = uid();
+
+    const title = document.createElement('div');
+    title.className = 'quiz-card-title';
+    title.textContent = quiz.title || 'Biểu mẫu câu hỏi';
+    card.appendChild(title);
+
+    const questions = Array.isArray(quiz.questions) ? quiz.questions : [];
+
+    questions.forEach((q) => {
+      const qWrap = document.createElement('div');
+      qWrap.className = 'quiz-q';
+      qWrap.dataset.qid = q.id || uid();
+
+      if (q.type === 'radio' || q.type === 'checkbox') {
+        const label = document.createElement('div');
+        label.className = 'quiz-q-label';
+        label.textContent = q.label || '';
+        qWrap.appendChild(label);
+
+        const group = document.createElement('div');
+        group.className = 'quiz-radio-group';
+        (q.options || []).forEach((opt) => {
+          const optLabel = document.createElement('label');
+          optLabel.className = 'quiz-radio-label';
+          const input = document.createElement('input');
+          input.type = q.type === 'radio' ? 'radio' : 'checkbox';
+          input.name = qWrap.dataset.qid;
+          input.value = opt;
+          const span = document.createElement('span');
+          span.textContent = opt;
+          optLabel.appendChild(input);
+          optLabel.appendChild(span);
+          group.appendChild(optLabel);
+        });
+        qWrap.appendChild(group);
+      } else if (q.type === 'textarea' || q.type === 'text' || !q.type) {
+        const label = document.createElement('div');
+        label.className = 'quiz-q-label';
+        label.textContent = q.label || '';
+        qWrap.appendChild(label);
+
+        const ta = document.createElement('textarea');
+        ta.className = 'quiz-textarea';
+        ta.placeholder = q.placeholder || 'Nhập câu trả lời...';
+        ta.dataset.qid = qWrap.dataset.qid;
+        qWrap.appendChild(ta);
+      }
+      card.appendChild(qWrap);
+    });
+
+    const divider = document.createElement('hr');
+    divider.className = 'quiz-divider';
+    card.appendChild(divider);
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.className = 'quiz-confirm-btn';
+    confirmBtn.textContent = quiz.confirmText || quiz.buttonText || 'Xác nhận';
+    card.appendChild(confirmBtn);
+
+    const packOutput = document.createElement('div');
+    packOutput.className = 'quiz-pack-output';
+    card.appendChild(packOutput);
+
+    confirmBtn.onclick = async () => {
+      const answers = [];
+      const qWraps = card.querySelectorAll('.quiz-q');
+      let missingRadio = false;
+
+      qWraps.forEach(qw => {
+        const qid = qw.dataset.qid;
+        const qDef = questions.find(x => (x.id || '') === qid || x.label === qw.querySelector('.quiz-q-label')?.textContent);
+        const type = qDef?.type || (qw.querySelector('.quiz-textarea') ? 'textarea' : 'radio');
+        const labelText = qDef?.label || qw.querySelector('.quiz-q-label')?.textContent || qid;
+
+        if (type === 'radio') {
+          const checked = qw.querySelector('input[type="radio"]:checked');
+          if (!checked) missingRadio = true;
+          answers.push({ id: qid, label: labelText, value: checked ? checked.value : '' });
+        } else if (type === 'checkbox') {
+          const checked = Array.from(qw.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
+          answers.push({ id: qid, label: labelText, value: checked });
+        } else {
+          const ta = qw.querySelector('textarea, input[type="text"]');
+          answers.push({ id: qid, label: labelText, value: ta ? ta.value.trim() : '' });
+        }
+      });
+
+      if (missingRadio) {
+        showToast('Vui lòng chọn đủ các câu hỏi trước khi xác nhận!');
+        return;
+      }
+
+      const payload = {
+        type: 'astra-quiz-pack',
+        v: 1,
+        title: quiz.title || 'Quiz',
+        submittedAt: new Date().toISOString(),
+        answers
+      };
+
+      const packText = await packQuizData(payload);
+      injectPackIntoInput(packText);
+
+      packOutput.innerHTML = '';
+      packOutput.classList.add('visible');
+      const pre = document.createElement('div');
+      pre.textContent = packText;
+      packOutput.appendChild(pre);
+
+      const actions = document.createElement('div');
+      actions.className = 'quiz-pack-actions';
+
+      const copyPackBtn = document.createElement('button');
+      copyPackBtn.className = 'msg-action-btn';
+      copyPackBtn.style.cssText = 'width:auto;padding:5px 10px;font-size:11px;gap:4px;display:inline-flex;';
+      copyPackBtn.innerHTML = `${ICONS.copy} Copy gói nén`;
+      copyPackBtn.onclick = () => navigator.clipboard.writeText(packText).then(() => showToast('📋 Đã copy gói nén'));
+
+      const dlPackBtn = document.createElement('button');
+      dlPackBtn.className = 'msg-action-btn';
+      dlPackBtn.style.cssText = 'width:auto;padding:5px 10px;font-size:11px;gap:4px;display:inline-flex;';
+      dlPackBtn.textContent = '⬇ Tải .txt';
+      dlPackBtn.onclick = () => {
+        const bl = new Blob([packText], { type: 'text/plain;charset=utf-8' });
+        const u = URL.createObjectURL(bl);
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = `quiz-pack-${Date.now().toString(36)}.txt`;
+        a.click();
+        URL.revokeObjectURL(u);
+      };
+
+      actions.appendChild(copyPackBtn);
+      actions.appendChild(dlPackBtn);
+      packOutput.appendChild(actions);
+
+      confirmBtn.textContent = '✓ Đã đưa gói nén vào khung chat';
+      showToast('📦 Đã đưa gói nén câu trả lời vào khung chat!');
+
+      if (options.onConfirmCloseModal) {
+        const modal = document.getElementById('quiz-modal');
+        if (modal) modal.classList.remove('active');
+      }
+    };
+
+    return card;
+  }
+
+  function processQuizBlocks(el) {
+    el.querySelectorAll('code.language-quiz').forEach(c => {
+      const pre = c.closest('pre');
+      if (!pre || pre.dataset.quizDone) return;
+      pre.dataset.quizDone = '1';
+      let quizData;
+      try {
+        quizData = JSON.parse(c.textContent || '');
+      } catch (e) {
+        return; // để nguyên code block nếu JSON lỗi
+      }
+      const card = createQuizCard(quizData);
+      pre.replaceWith(card);
+    });
+  }
+
+  function processQuizPackPreviews(el) {
+    if (!el || !el.textContent || !el.textContent.includes('[ASTRA-QUIZ-PACK:')) return;
+    const regex = /\[ASTRA-QUIZ-PACK:v1:(gz|raw)\]([\s\S]*?)\[\/ASTRA-QUIZ-PACK\]/g;
+    let match;
+    const found = [];
+    while ((match = regex.exec(el.textContent)) !== null) found.push(match);
+    if (!found.length) return;
+    found.forEach(async (m) => {
+      try {
+        const data = await decodeQuizPackString(m[1], m[2].trim());
+        const box = document.createElement('div');
+        box.className = 'quiz-pack-decoded';
+        box.textContent = '🔓 Đã giải nén:\n' + formatQuizReadable(data);
+        el.appendChild(box);
+      } catch {}
+    });
+  }
+
+  // Mở modal Quiz mẫu "Xây dựng thế giới truyện"
+  function openWorldbuildingQuizModal() {
+    let modal = document.getElementById('quiz-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'quiz-modal';
+      modal.className = 'guide-modal-overlay';
+      modal.innerHTML = `
+        <div class="guide-modal-content">
+          <div class="guide-modal-header">
+            <div class="guide-modal-title">📝 Quiz / Biểu mẫu</div>
+            <button class="guide-close-btn" id="quiz-modal-close-btn">✕</button>
+          </div>
+          <div class="guide-modal-body" id="quiz-modal-body"></div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      modal.addEventListener('click', e => { if (e.target.id === 'quiz-modal') modal.classList.remove('active'); });
+      modal.querySelector('#quiz-modal-close-btn').onclick = () => modal.classList.remove('active');
+    }
+    const body = document.getElementById('quiz-modal-body');
+    body.innerHTML = '';
+    const card = createQuizCard(WORLDBUILDING_QUIZ, { onConfirmCloseModal: true });
+    body.appendChild(card);
+    modal.classList.add('active');
+  }
+
   function showImagePreview(dataUrl, label) {
     state.selectedImageBase64 = dataUrl;
     state.selectedImageLabel = label || 'Ảnh đã chọn';
@@ -257,6 +590,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
   function applyTheme(key) {
     const t = THEMES[key] || THEMES.DARK;
     Object.entries(t.vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+    document.documentElement.dataset.theme = key;
     state.theme = key; settings.set('theme', key); initThemeMenu();
   }
   function initThemeMenu() {
@@ -463,14 +797,50 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     runCode(code, lang);
   }
 
+  // ============================================================
+  // RENDER MARKDOWN + LIVE KATEX + CODE + ESSAY + QUIZ
+  // ============================================================
   let mermaidInit = false;
+
   function renderMarkdown(text, el) {
     if (!window.marked || !window.DOMPurify) { el.textContent = text; return; }
     el.innerHTML = window.DOMPurify.sanitize(window.marked.parse(text || ''));
   }
-  function finalizeRender(el) {
+
+  // Render Markdown + KaTeX NGAY LẬP TỨC (dùng cả khi đang stream)
+  function renderMarkdownLive(text, el) {
+    renderMarkdown(text, el);
     if (window.renderMathInElement) {
-      try { window.renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); } catch {}
+      try {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false,
+          strict: false
+        });
+      } catch {}
+    }
+  }
+
+  function finalizeRender(el) {
+    // Đảm bảo KaTeX đã render
+    if (window.renderMathInElement) {
+      try {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false,
+          strict: false
+        });
+      } catch {}
     }
     if (window.hljs) el.querySelectorAll('pre code').forEach(c => { if (!c.dataset.hl) { try { window.hljs.highlightElement(c); c.dataset.hl = '1'; } catch {} } });
     if (window.mermaid && !mermaidInit) { window.mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' }); mermaidInit = true; }
@@ -485,7 +855,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     el.querySelectorAll('pre > code').forEach(c => {
       const pre = c.parentElement;
       if (!pre || pre.closest('.code-wrap')) return;
-      if (c.classList.contains('language-essay') || c.classList.contains('language-mermaid')) return;
+      if (c.classList.contains('language-essay') || c.classList.contains('language-mermaid') || c.classList.contains('language-quiz')) return;
 
       const lang = (c.className.match(/language-([\w+#-]+)/) || [])[1] || '';
       const raw = c.textContent || '';
@@ -554,19 +924,21 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
 
   function renderFinalAssistantContent(text, contentEl) {
     contentEl.dataset.finalized = '1';
-    renderMarkdown(text, contentEl);
+    renderMarkdownLive(text, contentEl);
     finalizeRender(contentEl);
     enhanceCodeBlocks(contentEl);
     processEssayBlocks(contentEl);
+    processQuizBlocks(contentEl);
+    processQuizPackPreviews(contentEl);
   }
 
+  // Bộ render khi đang stream: LIVE KaTeX ngay lập tức
   function makeStreamRenderer(contentEl) {
-    const fn = rafThrottle((t) => {
+    return timeThrottle((t) => {
       if (contentEl.dataset.finalized === '1') return;
-      renderMarkdown(t, contentEl);
+      renderMarkdownLive(t, contentEl);
       updateScrollBtn();
-    });
-    return fn;
+    }, 60);
   }
 
   async function streamChat({ messages, signal, onDelta, onDone, onError, hasImage }) {
@@ -794,7 +1166,19 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     const inner = $('chat-inner'), w = document.createElement('div'); w.dataset.msgId = msg.id;
     if (msg.role === 'user') {
       w.className = 'msg-user' + (anim ? ' msg-animate-user' : '');
-      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${msg.content ? esc(msg.content) : ''}</div>`;
+      const isPack = (msg.content || '').includes('[ASTRA-QUIZ-PACK:');
+      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${msg.content ? (isPack ? `<span style="font-family:'JetBrains Mono',monospace;font-size:11px;word-break:break-all">${esc(msg.content)}</span>` : esc(msg.content)) : ''}</div>`;
+      if (isPack) {
+        const bubble = w.querySelector('.msg-user-bubble');
+        unpackQuizPacksInText(msg.content).then(readable => {
+          if (!readable) return;
+          const dec = document.createElement('div');
+          dec.className = 'quiz-pack-decoded';
+          dec.style.cssText = 'background:rgba(255,255,255,0.65);color:#111827;border-color:rgba(15,23,42,0.25);';
+          dec.textContent = '🔓 Nội dung gói nén:\n' + readable;
+          bubble.appendChild(dec);
+        }).catch(() => {});
+      }
     } else {
       w.className = 'msg-ai' + (anim ? ' msg-animate-ai' : '');
       w.innerHTML = `<div class="msg-ai-avatar nebul-core">${avatarMini()}</div><div class="msg-ai-body"><div class="msg-ai-label">Astra Genius</div><div class="msg-ai-content markdown-body"></div><div class="msg-actions"></div></div>`;
@@ -839,9 +1223,16 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     if (chat.messages.filter(m => m.role === 'user').length === 1) { chat.title = (finalText || 'Ảnh').slice(0, 40); emit('chats-changed'); }
 
     const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
-    let sys = mode.instruction + MATH_INSTRUCTION + ESSAY_INSTRUCTION + (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) + buildMemoryContext(finalText);
+    let sys = mode.instruction + MATH_INSTRUCTION + ESSAY_INSTRUCTION + QUIZ_INSTRUCTION + (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) + buildMemoryContext(finalText);
     const apiMsgs = [{ role: 'system', content: sys }];
-    chat.messages.forEach(m => {
+
+    // Nếu tin nhắn chứa gói nén quiz, giải nén thêm để AI hiểu nội dung
+    const decodedPackContext = finalText.includes('[ASTRA-QUIZ-PACK:')
+      ? await unpackQuizPacksInText(finalText)
+      : '';
+
+    for (let i = 0; i < chat.messages.length; i++) {
+      const m = chat.messages[i];
       if ((m.role === 'user' || m.role === 'assistant') && (m.content || m.image)) {
         if (m.image) {
           apiMsgs.push({
@@ -852,10 +1243,14 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
             ]
           });
         } else {
-          apiMsgs.push({ role: m.role, content: m.content });
+          let contentToSend = m.content;
+          if (m.role === 'user' && m.id === um.id && decodedPackContext) {
+            contentToSend = `${m.content}\n\n[Nội dung giải nén từ gói nén câu trả lời]:\n${decodedPackContext}`;
+          }
+          apiMsgs.push({ role: m.role, content: contentToSend });
         }
       }
-    });
+    }
 
     const streamRender = makeStreamRenderer(contentEl);
 
@@ -876,7 +1271,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
           am.content = full || '(không có phản hồi)';
           renderFinalAssistantContent(am.content, contentEl);
           renderMsgActions(actionsEl, am);
-          if (finalText && finalText.length > 10) addNode(finalText);
+          if (finalText && finalText.length > 10 && !finalText.includes('[ASTRA-QUIZ-PACK:')) addNode(finalText);
           chat.updatedAt = Date.now(); db.put('chats', chat).catch(console.error); emit('chats-changed');
           if (state.isNearBottom) scrollBottom(sc);
           updateScrollBtn();
@@ -966,7 +1361,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
 
   function renderTools() {
     const tabs = $('tool-tabs'), body = $('tool-body'); if (!tabs || !body) return;
-    const list = [['run', 'Chạy Code'], ['prompt', 'Prompt'], ['wordcount', 'Đếm từ'], ['text', 'Văn bản'], ['memory', 'Memory'], ['tts', 'Đọc']];
+    const list = [['quiz', 'Quiz'], ['run', 'Chạy Code'], ['prompt', 'Prompt'], ['wordcount', 'Đếm từ'], ['text', 'Văn bản'], ['memory', 'Memory'], ['tts', 'Đọc']];
     tabs.innerHTML = '';
     list.forEach(([id, n]) => {
       const b = document.createElement('button');
@@ -977,7 +1372,33 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     });
     body.innerHTML = '';
 
-    if (state.activeTool === 'run') {
+    if (state.activeTool === 'quiz') {
+      body.innerHTML = `
+        <p class="tool-note">Tạo biểu mẫu / quiz tương tác. Khi bấm xác nhận, câu trả lời sẽ được nén thành 1 gói văn bản (<code>[ASTRA-QUIZ-PACK]</code>) và đưa thẳng vào khung chat để gửi cho AI hoặc người khác.</p>
+        <button class="tool-btn" id="open-wb-quiz-btn" style="margin-bottom:10px">📝 Mở Quiz mẫu: Xây dựng thế giới truyện</button>
+        <button class="tool-btn tool-btn-secondary" id="ask-ai-quiz-btn" style="margin-bottom:14px">🤖 Nhờ AI tạo Quiz / Biểu mẫu mới</button>
+        <div class="tool-form-group">
+          <label class="tool-label">Dán gói nén [ASTRA-QUIZ-PACK...] để giải nén</label>
+          <textarea class="tool-textarea" id="unpack-input" rows="4" placeholder="Dán chuỗi [ASTRA-QUIZ-PACK:v1:...]... vào đây..."></textarea>
+          <button class="tool-btn tool-btn-secondary" id="unpack-btn" style="margin-top:8px">🔓 Giải nén xem nội dung</button>
+        </div>
+        <div class="tool-output" id="unpack-output" style="display:none"></div>
+      `;
+      $('open-wb-quiz-btn').onclick = () => { closeTools(); openWorldbuildingQuizModal(); };
+      $('ask-ai-quiz-btn').onclick = () => {
+        const inp = $('chat-input');
+        inp.value = 'Hãy tạo cho mình một quiz / biểu mẫu gồm 5 câu hỏi trắc nghiệm và 1 ô ý tưởng bổ sung theo đúng định dạng khối ```quiz ... ``` để hiển thị tương tác.';
+        closeTools(); inp.focus(); inp.dispatchEvent(new Event('input'));
+      };
+      $('unpack-btn').onclick = async () => {
+        const txt = $('unpack-input').value.trim();
+        const out = $('unpack-output');
+        out.style.display = 'block';
+        out.textContent = 'Đang giải nén...';
+        const decoded = await unpackQuizPacksInText(txt);
+        out.textContent = decoded || 'Không tìm thấy gói [ASTRA-QUIZ-PACK] hợp lệ.';
+      };
+    } else if (state.activeTool === 'run') {
       body.innerHTML = `
         <p class="tool-note">Viết code và bấm Chạy. Hỗ trợ HTML/CSS/JS chạy trực tiếp, Python/C++/Java/C/Go/Rust/PHP/Ruby qua Piston API.</p>
         <div class="tool-form-group">
@@ -1051,6 +1472,18 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     renderModeBar();
     renderSuggestions();
     ensureCodeModalUI();
+
+    // Thêm nút Quiz cạnh nút micro trong khung nhập
+    const micBtn = $('mic-btn');
+    if (micBtn && !$('quiz-btn')) {
+      const qb = document.createElement('button');
+      qb.id = 'quiz-btn';
+      qb.className = 'input-icon-btn';
+      qb.title = 'Tạo Quiz / Biểu mẫu (Xây dựng thế giới truyện...)';
+      qb.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>';
+      qb.onclick = openWorldbuildingQuizModal;
+      micBtn.insertAdjacentElement('afterend', qb);
+    }
 
     if (!document.getElementById('scroll-bottom-btn')) {
       const btn = document.createElement('button');
@@ -1227,66 +1660,17 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
   const getEl = sel => document.querySelector(sel);
 
   const STEPS = [
-    {
-      target: () => getEl('#topbar'),
-      title: 'Chào mừng đến Astra Genius 👋',
-      desc: 'Đây là thanh điều khiển trên cùng. Chúng ta sẽ đi qua từng khu vực một để bạn biết cách dùng toàn bộ tính năng nhé!',
-      place: 'bottom'
-    },
-    {
-      target: () => window.innerWidth <= 768 ? getEl('#btn-toggle-sidebar') : getEl('#sidebar'),
-      title: 'Thanh bên & Lịch sử trò chuyện',
-      desc: 'Nơi lưu toàn bộ cuộc trò chuyện, thư mục, bộ nhớ (Memory), xuất/nhập dữ liệu. Trên điện thoại, bấm nút ☰ góc trên trái để mở.',
-      place: 'right'
-    },
-    {
-      target: () => window.innerWidth <= 768 ? getEl('#btn-new-chat') : getEl('#btn-new-chat-2'),
-      title: 'Tạo cuộc trò chuyện mới',
-      desc: 'Bấm nút "New Chat" để bắt đầu một cuộc trò chuyện mới tinh.',
-      place: 'right'
-    },
-    {
-      target: () => getEl('#mode-bar'),
-      title: 'Chọn chế độ AI',
-      desc: 'Chuyển giữa Chat, Code, Deep, Fast, Creative, Math, Trading, Research — AI sẽ trả lời theo phong cách chuyên biệt của từng chế độ.',
-      place: 'bottom'
-    },
-    {
-      target: () => getEl('#btn-tools'),
-      title: 'Công cụ tiện ích (Tools)',
-      desc: 'Mở bảng công cụ: Chạy code đa ngôn ngữ, tạo Prompt, đếm từ, xử lý văn bản, quản lý Memory và đọc văn bản.',
-      place: 'bottom'
-    },
-    {
-      target: () => getEl('.theme-wrapper'),
-      title: 'Đổi giao diện (Theme)',
-      desc: 'Rê chuột hoặc bấm vào để chọn nhanh các theme: Dark, Light, Matrix, Cyberpunk, Galaxy, Pixel.',
-      place: 'bottom'
-    },
-    {
-      target: () => getEl('#btn-sound'),
-      title: 'Bật / tắt âm thanh',
-      desc: 'Bật hoặc tắt hiệu ứng âm thanh của ứng dụng.',
-      place: 'bottom'
-    },
-    {
-      target: () => getEl('#btn-guide'),
-      title: 'Xem lại hướng dẫn',
-      desc: 'Bất cứ lúc nào muốn xem lại hướng dẫn hoặc chạy lại tour này, hãy bấm vào nút dấu hỏi này nhé!',
-      place: 'bottom'
-    },
-    {
-      target: () => getEl('#input-box'),
-      title: 'Khung nhập câu hỏi',
-      desc: 'Gõ câu hỏi tại đây. Nút + để đính kèm/kéo thả ảnh, nút micro để nhập bằng giọng nói, nút 😎 để đổi giọng điệu AI.',
-      place: 'top'
-    },
-    {
-      target: () => getEl('#btn-send'),
-      title: 'Gửi tin nhắn',
-      desc: 'Bấm nút Gửi (hoặc Enter) để trò chuyện với Astra Genius. Chúc bạn có trải nghiệm tuyệt vời! 🚀',
-      place: 'top'
-    }
+    { target: () => getEl('#topbar'), title: 'Chào mừng đến Astra Genius 👋', desc: 'Đây là thanh điều khiển trên cùng. Chúng ta sẽ đi qua từng khu vực một để bạn biết cách dùng toàn bộ tính năng nhé!', place: 'bottom' },
+    { target: () => window.innerWidth <= 768 ? getEl('#btn-toggle-sidebar') : getEl('#sidebar'), title: 'Thanh bên & Lịch sử trò chuyện', desc: 'Nơi lưu toàn bộ cuộc trò chuyện, thư mục, bộ nhớ (Memory), xuất/nhập dữ liệu. Trên điện thoại, bấm nút ☰ góc trên trái để mở.', place: 'right' },
+    { target: () => window.innerWidth <= 768 ? getEl('#btn-new-chat') : getEl('#btn-new-chat-2'), title: 'Tạo cuộc trò chuyện mới', desc: 'Bấm nút "New Chat" để bắt đầu một cuộc trò chuyện mới tinh.', place: 'right' },
+    { target: () => getEl('#mode-bar'), title: 'Chọn chế độ AI', desc: 'Chuyển giữa Chat, Code, Deep, Fast, Creative, Math, Trading, Research — AI sẽ trả lời theo phong cách chuyên biệt của từng chế độ.', place: 'bottom' },
+    { target: () => getEl('#btn-tools'), title: 'Công cụ tiện ích (Tools)', desc: 'Mở bảng công cụ: Quiz/Biểu mẫu, Chạy code đa ngôn ngữ, tạo Prompt, đếm từ, xử lý văn bản, quản lý Memory và đọc văn bản.', place: 'bottom' },
+    { target: () => getEl('.theme-wrapper'), title: 'Đổi giao diện (Theme)', desc: 'Rê chuột hoặc bấm vào để chọn nhanh các theme: Dark, Light, Matrix, Cyberpunk, Galaxy, Pixel.', place: 'bottom' },
+    { target: () => getEl('#btn-sound'), title: 'Bật / tắt âm thanh', desc: 'Bật hoặc tắt hiệu ứng âm thanh của ứng dụng.', place: 'bottom' },
+    { target: () => getEl('#btn-guide'), title: 'Xem lại hướng dẫn', desc: 'Bất cứ lúc nào muốn xem lại hướng dẫn hoặc chạy lại tour này, hãy bấm vào nút dấu hỏi này nhé!', place: 'bottom' },
+    { target: () => getEl('#quiz-btn') || getEl('#input-box'), title: 'Tạo Quiz / Biểu mẫu', desc: 'Bấm nút này để mở bảng hỏi tương tác (như Xây dựng thế giới truyện). Sau khi xác nhận, câu trả lời được nén thành 1 gói văn bản và đưa thẳng vào khung chat.', place: 'top' },
+    { target: () => getEl('#input-box'), title: 'Khung nhập câu hỏi', desc: 'Gõ câu hỏi tại đây. Nút + để đính kèm/kéo thả ảnh, nút micro để nhập bằng giọng nói, nút Quiz để mở biểu mẫu, nút 😎 để đổi giọng điệu AI.', place: 'top' },
+    { target: () => getEl('#btn-send'), title: 'Gửi tin nhắn', desc: 'Bấm nút Gửi (hoặc Enter) để trò chuyện với Astra Genius. Chúc bạn có trải nghiệm tuyệt vời! 🚀', place: 'top' }
   ];
 
   function ensureTourDom() {
@@ -1432,7 +1816,7 @@ const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
     if (isRunning) return;
     isRunning = true;
     currentStep = 0;
-    document.querySelectorAll('.guide-modal-overlay.active, #camera-modal.active, #essay-editor-modal.active, #code-modal.active')
+    document.querySelectorAll('.guide-modal-overlay.active, #camera-modal.active, #essay-editor-modal.active, #code-modal.active, #quiz-modal.active')
       .forEach(m => m.classList.remove('active'));
     if (window.innerWidth <= 768) {
       document.getElementById('sidebar')?.classList.remove('open');

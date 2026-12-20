@@ -10,7 +10,7 @@ import { initEssay } from './essay.js';
 import { initCodeRunner } from './code-runner.js';
 import { initVoice } from './voice.js';
 import { initTools } from './tools.js';
-import { isValidImage, compressImage } from './utils.js';
+import { normalizeText, debounce, processImageFile, clearImagePreview, scrollBottom, isNearBottom, updateScrollBtn } from './utils.js';
 
 // Inject avatars into nebul-core elements
 function injectAvatars() {

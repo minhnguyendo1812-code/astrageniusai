@@ -1324,3 +1324,47 @@ html[data-theme="LIGHT"] .quiz-confirm-btn {
   white-space: pre-wrap;
   color: var(--text);
 }
+/* ===== SỬA LỖI HIỂN THỊ TIẾNG VIỆT & VĂN BẢN NHẢY ===== */
+.markdown-body,
+.msg-ai-content,
+.essay-body {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  text-rendering: optimizeLegibility;
+  font-variant-ligatures: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.essay-body {
+  white-space: normal !important;
+  line-height: 1.75;
+  font-size: 14.5px;
+}
+
+.essay-body p {
+  margin: 0 0 0.85em;
+  text-indent: 0;
+}
+
+.essay-body p:last-child {
+  margin-bottom: 0;
+}
+
+/* Tránh KaTeX làm giãn dòng / nhảy khung */
+.katex {
+  font-size: 1.05em;
+  line-height: 1.2;
+}
+
+/* Đảm bảo chữ trong Quiz không bị tách dòng kỳ lạ */
+.quiz-card .katex,
+.quiz-q-label .katex,
+.quiz-opt-text .katex {
+  font-size: 1.02em;
+  white-space: nowrap;
+}
+
+.quiz-opt-text {
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  line-height: 1.45;
+}

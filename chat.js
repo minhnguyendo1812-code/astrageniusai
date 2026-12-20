@@ -4,7 +4,7 @@ import { db } from './storage.js';
 import { streamChat } from './ai.js';
 import { renderFinalAssistantContent, makeStreamRenderer } from './renderer.js';
 import { processQuizBlocks, processQuizPackPreviews, unpackQuizPacksInText } from './quiz.js';
-import { buildMemoryContext, addNode } from './memory.js';
+import { buildMemoryContext, recordUserQuery, recordFeedbackWithAI } from './memory.js';
 import { uid, normalizeText, esc, scrollBottom, updateScrollBtn, showToast, formatChemFormulas } from './utils.js';
 import { ICONS } from './icons.js';
 import { renderRichText } from './renderer.js';
@@ -120,25 +120,19 @@ function rateMessage(msgId, type) {
   const promptText = normalizeText(prevUser?.content || '');
   const answerText = normalizeText(msg.content || '').slice(0, 220);
 
-  if (msg.feedback === type) {
-    msg.feedback = null;
-    showToast('Đã bỏ đánh giá');
-  } else {
-    msg.feedback = type;
-    if (type === 'like') {
-      addNode(
-        `Người dùng THÍCH câu trả lời cho: "${promptText.slice(0, 140)}". Hãy giữ phong cách và cách trình bày tương tự cho các câu hỏi liên quan.`,
-        { category: 'feedback-like', importance: 7, boost: true, extraKeywords: promptText + ' ' + answerText }
-      );
-      showToast('👍 Đã lưu vào bộ nhớ');
+     if (msg.feedback === type) {
+      msg.feedback = null;
+      showToast('Đã bỏ đánh giá');
     } else {
-      addNode(
-        `Người dùng KHÔNG THÍCH câu trả lời cho: "${promptText.slice(0, 140)}". Hãy tránh cách trả lời này, thay đổi cách trình bày hoặc hỏi lại nếu chưa rõ.`,
-        { category: 'feedback-dislike', importance: 8, boost: true, extraKeywords: promptText + ' ' + answerText }
-      );
-      showToast('👎 Đã ghi nhận để cải thiện');
+      msg.feedback = type;
+      // Gửi ngầm cho AI để tạo memory rút kinh nghiệm (không hiện lên chat)
+      recordFeedbackWithAI({
+        liked: type === 'like',
+        promptText,
+        answerText
+      });
+      showToast(type === 'like' ? '👍 Đã ghi nhận đánh giá' : '👎 Đã ghi nhận để cải thiện');
     }
-  }
 
   chat.updatedAt = Date.now();
   db.put('chats', chat).catch(console.error);
@@ -330,6 +324,7 @@ export async function sendMessage(text, image = null, extra = {}) {
   };
   const am = { id: uid(), role: 'assistant', content: '', ts: Date.now() };
   chat.messages.push(um, am);
+    if (finalText && !extra.quizResult) recordUserQuery(finalText);
 
   const wEl = $('welcome');
   if (wEl) wEl.classList.add('hidden-welcome', 'hidden');
@@ -405,7 +400,7 @@ export async function sendMessage(text, image = null, extra = {}) {
         am.content = normalizeText(full) || '(không có phản hồi)';
         renderFinalAssistantContent(am.content, contentEl, { processQuizBlocks, processQuizPackPreviews });
         renderMsgActions(actionsEl, am);
-        if (finalText && finalText.length > 10 && !extra.quizResult) addNode(finalText);
+        
         chat.updatedAt = Date.now();
         db.put('chats', chat).catch(console.error);
         emit('chats-changed');

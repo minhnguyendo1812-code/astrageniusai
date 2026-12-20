@@ -24,7 +24,7 @@ import {
 import { initCamera, openCamera } from './camera.js';
 import { initEssay } from './essay.js';
 import { initTools } from './tools.js';
-import { openWorldbuildingQuizModal } from './quiz.js';
+import { openQuizModal } from './quiz.js';
 import { initTour } from './tour.js';
 
 function applyTheme(key) {
@@ -112,7 +112,7 @@ function initInputArea() {
     qb.className = 'input-icon-btn';
     qb.title = 'Tạo Quiz / Biểu mẫu (Xây dựng thế giới truyện...)';
     qb.innerHTML = ICONS.quiz;
-    qb.onclick = openWorldbuildingQuizModal;
+    qb.onclick = () => openQuizModal();
     micBtn.insertAdjacentElement('afterend', qb);
   }
 

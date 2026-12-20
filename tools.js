@@ -1,195 +1,153 @@
-import { state, emit } from './state.js';
+import { state } from './state.js';
 import { loadNodes, saveNodes, addNode } from './memory.js';
-import { uid } from './utils.js';
+import { RUN_LANGUAGES, detectLang, openCodeRunner } from './code-runner.js';
+import { openWorldbuildingQuizModal, unpackQuizPacksInText } from './quiz.js';
+import { esc, normalizeText, showToast } from './utils.js';
 
-const TOOLS = [
-  { id: 'prompt', name: 'Prompt' },
-  { id: 'wordcount', name: 'Đếm từ' },
-  { id: 'text', name: 'Văn bản' },
-  { id: 'memory', name: 'Memory' },
-  { id: 'tts', name: 'Đọc văn bản' }
-];
+const $ = id => document.getElementById(id);
 
-export function toggleTools() {
-  const panel = document.getElementById('tool-panel');
-  const overlay = document.getElementById('tool-overlay');
-  if (panel.classList.contains('hidden')) {
-    panel.classList.remove('hidden');
-    overlay.classList.add('show');
-    renderTools();
+export function renderTools() {
+  const tabs = $('tool-tabs'), body = $('tool-body');
+  if (!tabs || !body) return;
+
+  const list = [
+    ['quiz', 'Quiz'],
+    ['run', 'Chạy Code'],
+    ['prompt', 'Prompt'],
+    ['wordcount', 'Đếm từ'],
+    ['text', 'Văn bản'],
+    ['memory', 'Memory'],
+    ['tts', 'Đọc']
+  ];
+
+  tabs.innerHTML = '';
+  list.forEach(([id, n]) => {
+    const b = document.createElement('button');
+    b.className = 'tool-tab' + (state.activeTool === id ? ' active' : '');
+    b.textContent = n;
+    b.onclick = () => { state.activeTool = id; renderTools(); };
+    tabs.appendChild(b);
+  });
+
+  body.innerHTML = '';
+
+  if (state.activeTool === 'quiz') {
+    body.innerHTML = `
+      <p class="tool-note">Tạo biểu mẫu / quiz tương tác. Khi bấm xác nhận, câu trả lời được nén thành gói văn bản <code>[ASTRA-QUIZ-PACK]</code> và đưa thẳng vào khung chat.</p>
+      <button class="tool-btn" id="open-wb-quiz-btn" style="margin-bottom:10px">📝 Mở Quiz mẫu: Xây dựng thế giới truyện</button>
+      <button class="tool-btn tool-btn-secondary" id="ask-ai-quiz-btn" style="margin-bottom:14px">🤖 Nhờ AI tạo Quiz / Biểu mẫu mới</button>
+      <div class="tool-form-group">
+        <label class="tool-label">Dán gói nén [ASTRA-QUIZ-PACK...] để giải nén</label>
+        <textarea class="tool-textarea" id="unpack-input" rows="4" placeholder="Dán chuỗi [ASTRA-QUIZ-PACK:v1:...]..."></textarea>
+        <button class="tool-btn tool-btn-secondary" id="unpack-btn" style="margin-top:8px">🔓 Giải nén xem nội dung</button>
+      </div>
+      <div class="tool-output" id="unpack-output" style="display:none"></div>
+    `;
+    $('open-wb-quiz-btn').onclick = () => { closeTools(); openWorldbuildingQuizModal(); };
+    $('ask-ai-quiz-btn').onclick = () => {
+      const inp = $('chat-input');
+      inp.value = normalizeText('Hãy tạo cho mình một quiz / biểu mẫu gồm 5 câu hỏi trắc nghiệm và 1 ô ý tưởng bổ sung theo đúng định dạng khối ```quiz ... ``` để hiển thị tương tác.');
+      closeTools();
+      inp.focus();
+      inp.dispatchEvent(new Event('input'));
+    };
+    $('unpack-btn').onclick = async () => {
+      const txt = $('unpack-input').value.trim();
+      const out = $('unpack-output');
+      out.style.display = 'block';
+      out.textContent = 'Đang giải nén...';
+      out.textContent = await unpackQuizPacksInText(txt) || 'Không tìm thấy gói [ASTRA-QUIZ-PACK] hợp lệ.';
+    };
+  } else if (state.activeTool === 'run') {
+    body.innerHTML = `
+      <p class="tool-note">Viết code và bấm Chạy. Hỗ trợ HTML/CSS/JS trực tiếp, Python/C++/Java/C/Go/Rust/PHP/Ruby qua Piston API.</p>
+      <div class="tool-form-group">
+        <label class="tool-label">Ngôn ngữ</label>
+        <select id="tool-run-lang" class="tool-input"></select>
+      </div>
+      <div class="tool-form-group">
+        <label class="tool-label">Code</label>
+        <textarea id="tool-run-code" class="tool-textarea" rows="12" placeholder="console.log('Hello Astra!');"></textarea>
+      </div>
+      <button class="tool-btn" id="tool-run-btn">▶ Chạy Code</button>
+    `;
+    const sel = $('tool-run-lang');
+    RUN_LANGUAGES.forEach(l => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.name; sel.appendChild(o); });
+    sel.value = 'javascript';
+    $('tool-run-btn').onclick = () => {
+      const code = $('tool-run-code').value;
+      if (!code.trim()) return showToast('Hãy nhập code trước');
+      const lang = sel.value === 'auto' ? detectLang(code) : sel.value;
+      openCodeRunner(code, lang);
+    };
+  } else if (state.activeTool === 'memory') {
+    const render = () => {
+      const nodes = loadNodes();
+      body.innerHTML = `<p class="tool-note">${nodes.length} ký ức</p><textarea class="tool-textarea" id="mi" placeholder="Thêm ký ức..."></textarea><button class="tool-btn" id="ma" style="margin:6px 0 12px">Thêm</button><div id="ml"></div>`;
+      $('ma').onclick = () => { const v = $('mi').value.trim(); if (v) { addNode(v); render(); } };
+      const l = $('ml');
+      loadNodes().forEach(n => {
+        const d = document.createElement('div');
+        d.className = 'tool-memory-item';
+        d.innerHTML = `<div class="tool-memory-content">${esc(n.content)}</div><div class="tool-memory-meta"><span class="tool-memory-cat">${esc(n.category || 'general')}</span><span>⭐ ${n.importance || 5}</span><button class="sb-icon-btn danger">🗑</button></div>`;
+        d.querySelector('button').onclick = () => { saveNodes(loadNodes().filter(x => x.id !== n.id)); render(); };
+        l.appendChild(d);
+      });
+    };
+    render();
+  } else if (state.activeTool === 'wordcount') {
+    body.innerHTML = `<textarea class="tool-textarea" id="wi" rows="6" placeholder="Dán văn bản..."></textarea><button class="tool-btn" id="wg">Đếm</button><div class="tool-output" id="wo" style="margin-top:8px">0</div>`;
+    $('wg').onclick = () => {
+      const t = normalizeText($('wi').value);
+      $('wo').textContent = `${t.length} ký tự · ${t.trim().split(/\s+/).filter(Boolean).length} từ`;
+    };
+  } else if (state.activeTool === 'text') {
+    body.innerHTML = `<textarea class="tool-textarea" id="ti" rows="6" placeholder="Văn bản..."></textarea><div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap"><button class="tool-btn tool-btn-secondary" id="tu">IN HOA</button><button class="tool-btn tool-btn-secondary" id="tl">thường</button></div><div class="tool-output" id="to" style="display:none"></div>`;
+    $('tu').onclick = () => { const o = $('to'); o.style.display = 'block'; o.textContent = normalizeText($('ti').value).toUpperCase(); };
+    $('tl').onclick = () => { const o = $('to'); o.style.display = 'block'; o.textContent = normalizeText($('ti').value).toLowerCase(); };
+  } else if (state.activeTool === 'tts') {
+    body.innerHTML = `<textarea class="tool-textarea" id="si" rows="6" placeholder="Văn bản..."></textarea><button class="tool-btn" id="sp" style="margin-top:8px">▶ Đọc</button>`;
+    $('sp').onclick = () => {
+      const t = normalizeText($('si').value);
+      if (t && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(t);
+        u.lang = 'vi-VN';
+        window.speechSynthesis.speak(u);
+      }
+    };
   } else {
-    panel.classList.add('hidden');
-    overlay.classList.remove('show');
+    body.innerHTML = `<textarea class="tool-textarea" id="pi" placeholder="Mô tả yêu cầu..."></textarea><button class="tool-btn" id="pg" style="margin-top:8px">Tạo Prompt</button>`;
+    $('pg').onclick = () => {
+      const v = $('pi').value.trim();
+      if (!v) return;
+      $('chat-input').value = normalizeText(`Đóng vai chuyên gia, hãy viết prompt chi tiết để thực hiện: ${v}`);
+      closeTools();
+      $('chat-input').focus();
+    };
   }
 }
 
 export function closeTools() {
-  document.getElementById('tool-panel').classList.add('hidden');
-  document.getElementById('tool-overlay').classList.remove('show');
-}
-
-function renderTools() {
-  const tabsEl = document.getElementById('tool-tabs');
-  tabsEl.innerHTML = '';
-  TOOLS.forEach(t => {
-    const btn = document.createElement('button');
-    btn.className = 'tool-tab' + (state.activeTool === t.id ? ' active' : '');
-    btn.textContent = t.name;
-    btn.onclick = () => { state.activeTool = t.id; renderTools(); };
-    tabsEl.appendChild(btn);
-  });
-  const bodyEl = document.getElementById('tool-body');
-  bodyEl.innerHTML = '';
-  const renderer = { prompt: renderPromptTool, wordcount: renderWordCountTool, text: renderTextTool, memory: renderMemoryTool, tts: renderTtsTool }[state.activeTool];
-  if (renderer) renderer(bodyEl);
-}
-
-function renderPromptTool(body) {
-  body.innerHTML = `
-    <div class="tool-form-group">
-      <label class="tool-label">Tạo prompt chuyên nghiệp</label>
-      <p class="tool-note">Mô tả ý tưởng, mình sẽ tạo prompt chuẩn cho AI.</p>
-      <textarea class="tool-textarea" id="prompt-input" placeholder="VD: Viết blog về AI cho người mới..."></textarea>
-    </div>
-    <button class="tool-btn" id="prompt-gen">Tạo Prompt</button>
-    <div class="tool-form-group" style="margin-top:12px">
-      <div class="tool-output" id="prompt-output" style="display:none"></div>
-    </div>
-  `;
-  document.getElementById('prompt-gen').onclick = () => {
-    const input = document.getElementById('prompt-input').value.trim();
-    if (!input) return;
-    const prompt = `Đóng vai một chuyên gia prompt engineering, hãy viết một prompt chi tiết, rõ ràng, có cấu trúc để AI thực hiện yêu cầu sau một cách xuất sắc:\n\nYÊU CẦU: ${input}\n\nPrompt cần có:\n- Vai trò (role)\n- Nhiệm vụ cụ thể\n- Ngữ cảnh\n- Định dạng đầu ra\n- Ràng buộc / tiêu chí chất lượng\n\nTrả về prompt hoàn chỉnh bằng tiếng Việt (hoặc theo ngôn ngữ yêu cầu).`;
-    document.getElementById('chat-input').value = prompt;
-    closeTools();
-    document.getElementById('chat-input').focus();
-  };
-}
-
-function renderWordCountTool(body) {
-  body.innerHTML = `
-    <div class="tool-form-group">
-      <label class="tool-label">Dán văn bản để đếm</label>
-      <textarea class="tool-textarea" id="wc-input" rows="8" placeholder="Dán văn bản ở đây..."></textarea>
-    </div>
-    <button class="tool-btn" id="wc-go">Đếm</button>
-    <div class="tool-form-group" style="margin-top:12px">
-      <div class="tool-output" id="wc-output">0 ký tự · 0 từ · 0 câu</div>
-    </div>
-  `;
-  document.getElementById('wc-go').onclick = () => {
-    const text = document.getElementById('wc-input').value;
-    const chars = text.length;
-    const words = text.trim().split(/\s+/).filter(Boolean).length;
-    const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0).length;
-    document.getElementById('wc-output').textContent = `${chars} ký tự · ${words} từ · ${sentences} câu`;
-  };
-}
-
-function renderTextTool(body) {
-  body.innerHTML = `
-    <div class="tool-form-group">
-      <label class="tool-label">Xử lý văn bản</label>
-      <textarea class="tool-textarea" id="txt-input" rows="6" placeholder="Dán văn bản..."></textarea>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button class="tool-btn tool-btn-secondary" data-op="upper" style="width:auto">IN HOA</button>
-      <button class="tool-btn tool-btn-secondary" data-op="lower" style="width:auto">thường</button>
-      <button class="tool-btn tool-btn-secondary" data-op="title" style="width:auto">Title Case</button>
-      <button class="tool-btn tool-btn-secondary" data-op="reverse" style="width:auto">Đảo ngược</button>
-      <button class="tool-btn tool-btn-secondary" data-op="trim" style="width:auto">Trim</button>
-    </div>
-    <div class="tool-form-group" style="margin-top:12px">
-      <div class="tool-output" id="txt-output" style="display:none"></div>
-    </div>
-  `;
-  body.querySelectorAll('[data-op]').forEach(btn => {
-    btn.onclick = () => {
-      const text = document.getElementById('txt-input').value;
-      const op = btn.dataset.op;
-      let result = text;
-      if (op === 'upper') result = text.toUpperCase();
-      else if (op === 'lower') result = text.toLowerCase();
-      else if (op === 'title') result = text.replace(/\b\w/g, c => c.toUpperCase());
-      else if (op === 'reverse') result = text.split('').reverse().join('');
-      else if (op === 'trim') result = text.trim().replace(/\n{3,}/g, '\n\n');
-      const out = document.getElementById('txt-output');
-      out.textContent = result;
-      out.style.display = 'block';
-    };
-  });
-}
-
-function renderMemoryTool(body) {
-  const nodes = loadNodes();
-  body.innerHTML = `
-    <p class="tool-note">${nodes.length} ký ức được lưu (tối đa 200). Thêm thủ công hoặc xoá.</p>
-    <div class="tool-form-group">
-      <textarea class="tool-textarea" id="mem-input" placeholder="Thêm ký ức mới..."></textarea>
-      <button class="tool-btn" id="mem-add" style="margin-top:6px">Thêm</button>
-    </div>
-    <div id="mem-list"></div>
-  `;
-  const listEl = document.getElementById('mem-list');
-  const render = () => {
-    listEl.innerHTML = '';
-    loadNodes().forEach(n => {
-      const div = document.createElement('div');
-      div.className = 'tool-memory-item';
-      div.innerHTML = `
-        <div class="tool-memory-content">${escapeHtml(n.content)}</div>
-        <div class="tool-memory-meta">
-          <span class="tool-memory-cat">${n.category || 'general'}</span>
-          <span>⭐ ${n.importance || 5}</span>
-          <button class="sb-icon-btn danger" data-del="${n.id}">🗑</button>
-        </div>
-      `;
-      div.querySelector('[data-del]').onclick = () => {
-        const nodes = loadNodes().filter(x => x.id !== n.id);
-        saveNodes(nodes);
-        render();
-      };
-      listEl.appendChild(div);
-    });
-  };
-  document.getElementById('mem-add').onclick = () => {
-    const text = document.getElementById('mem-input').value.trim();
-    if (!text) return;
-    addNode(text, { category: 'manual' });
-    document.getElementById('mem-input').value = '';
-    render();
-  };
-  render();
-}
-
-function renderTtsTool(body) {
-  body.innerHTML = `
-    <div class="tool-form-group">
-      <label class="tool-label">Đọc văn bản</label>
-      <textarea class="tool-textarea" id="tts-input" rows="6" placeholder="Nhập văn bản..."></textarea>
-    </div>
-    <button class="tool-btn" id="tts-play">▶ Đọc</button>
-    <button class="tool-btn tool-btn-secondary" id="tts-stop" style="margin-top:6px">■ Dừng</button>
-  `;
-  document.getElementById('tts-play').onclick = () => {
-    const text = document.getElementById('tts-input').value;
-    if (!text || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'vi-VN';
-    window.speechSynthesis.speak(u);
-  };
-  document.getElementById('tts-stop').onclick = () => window.speechSynthesis.cancel();
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  })[c]);
+  document.getElementById('tool-panel')?.classList.add('hidden');
+  document.getElementById('tool-overlay')?.classList.remove('show');
 }
 
 export function initTools() {
-  document.getElementById('btn-tools').onclick = toggleTools;
+  document.getElementById('btn-tools').onclick = () => {
+    const p = document.getElementById('tool-panel');
+    if (p.classList.contains('hidden')) {
+      p.classList.remove('hidden');
+      document.getElementById('tool-overlay').classList.add('show');
+      renderTools();
+    } else closeTools();
+  };
   document.getElementById('btn-close-tools').onclick = closeTools;
   document.getElementById('tool-overlay').onclick = closeTools;
+  document.getElementById('btn-memory').onclick = () => {
+    document.getElementById('tool-panel').classList.remove('hidden');
+    document.getElementById('tool-overlay').classList.add('show');
+    state.activeTool = 'memory';
+    renderTools();
+  };
 }

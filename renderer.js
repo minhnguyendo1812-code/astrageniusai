@@ -167,4 +167,31 @@ export function processEssayBlocks(el) {
     }
     b.querySelector('[data-a="edit"]').onclick = () => openEssayEditor(txt, body);
     b.querySelector('[data-a="copy"]').onclick = () => navigator.clipboard.writeText(body.textContent);
-    b.querySelector('[data-a="
+    b.querySelector('[data-a="dl"]').onclick = () => {
+      const bl = new Blob([body.textContent], { type: 'text/plain;charset=utf-8' });
+      const u = URL.createObjectURL(bl);
+      const a = document.createElement('a');
+      a.href = u; a.download = 'bai-van.txt'; a.click();
+      URL.revokeObjectURL(u);
+    };
+    pre.replaceWith(b);
+  });
+}
+
+export function renderFinalAssistantContent(text, contentEl, hooks = {}) {
+  contentEl.dataset.finalized = '1';
+  renderMarkdownLive(text, contentEl);
+  finalizeRender(contentEl);
+  enhanceCodeBlocks(contentEl);
+  processEssayBlocks(contentEl);
+  if (hooks.processQuizBlocks) hooks.processQuizBlocks(contentEl);
+  if (hooks.processQuizPackPreviews) hooks.processQuizPackPreviews(contentEl);
+}
+
+export function makeStreamRenderer(contentEl) {
+  return timeThrottle((t) => {
+    if (contentEl.dataset.finalized === '1') return;
+    renderMarkdownLive(t, contentEl);
+    updateScrollBtn();
+  }, 140);
+}

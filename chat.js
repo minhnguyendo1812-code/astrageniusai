@@ -1,14 +1,28 @@
-import { AI_MODES, MATH_INSTRUCTION, ESSAY_INSTRUCTION, QUIZ_INSTRUCTION, PERSONALITY_HUMOR, PERSONALITY_SERIOUS } from './config.js';
+import {
+  AI_MODES,
+  MATH_INSTRUCTION,
+  ESSAY_INSTRUCTION,
+  QUIZ_INSTRUCTION,
+  PERSONALITY_HUMOR,
+  PERSONALITY_SERIOUS
+} from './config.js';
+
 import { state, subscribe, emit, getActiveChat } from './state.js';
 import { db } from './storage.js';
 import { streamChat } from './ai.js';
-import { renderFinalAssistantContent, makeStreamRenderer } from './renderer.js';
+import { renderFinalAssistantContent, makeStreamRenderer, renderRichText } from './renderer.js';
 import { processQuizBlocks, processQuizPackPreviews, unpackQuizPacksInText } from './quiz.js';
 import { buildMemoryContext, recordUserQuery, recordFeedbackWithAI } from './memory.js';
-import { uid, normalizeText, esc, scrollBottom, updateScrollBtn, showToast, formatChemFormulas } from './utils.js';
-import { ICONS } from './icons.js';
-import { renderRichText } from './renderer.js';
 import { webSearch } from './search.js';
+import {
+  uid,
+  normalizeText,
+  esc,
+  scrollBottom,
+  updateScrollBtn,
+  showToast
+} from './utils.js';
+import { ICONS } from './icons.js';
 
 const $ = id => document.getElementById(id);
 
@@ -45,7 +59,11 @@ export function openChat(id) {
 }
 
 export function renderActiveChat() {
-  const chat = getActiveChat(), sc = $('chat-scroll'), inner = $('chat-inner'), w = $('welcome');
+  const chat = getActiveChat();
+  const sc = $('chat-scroll');
+  const inner = $('chat-inner');
+  const w = $('welcome');
+
   if (!chat || chat.messages.length === 0) {
     if (inner) inner.innerHTML = '';
     sc?.classList.remove('visible');
@@ -54,9 +72,11 @@ export function renderActiveChat() {
     updateScrollBtn();
     return;
   }
+
   if (w) w.classList.add('hidden-welcome', 'hidden');
   sc?.classList.add('visible');
   if (inner) inner.innerHTML = '';
+
   chat.messages.forEach(m => appendMsgDOM(m, false));
   state.isNearBottom = true;
   scrollBottom(sc);
@@ -64,18 +84,6 @@ export function renderActiveChat() {
 }
 
 export function renderSuggestions() {
-  // Tự động tìm kiếm web nếu câu hỏi có dấu hiệu cần thông tin bên ngoài
-let searchContext = '';
-if (!extra.quizResult && finalText && finalText.length > 10) {
-  try {
-    const searchResult = await webSearch(finalText);
-    if (searchResult) {
-      searchContext = `\n\n=== THÔNG TIN TÌM KIẾM WEB ===\n${searchResult}\n(Dùng thông tin này để trả lời nếu liên quan, không cần nhắc lại nguồn trừ khi được hỏi.)`;
-    }
-  } catch (e) {
-    console.warn('Web search error:', e);
-  }
-}
   const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
   const el = $('welcome-suggestions');
   if (!el) return;
@@ -84,7 +92,13 @@ if (!extra.quizResult && finalText && finalText.length > 10) {
     const b = document.createElement('button');
     b.className = 'suggestion-btn glass';
     b.innerHTML = `<span class="suggestion-arrow">→</span>${esc(s)}`;
-    b.onclick = () => { $('chat-input').value = s; $('chat-input').focus(); };
+    b.onclick = () => {
+      const inp = $('chat-input');
+      if (inp) {
+        inp.value = s;
+        inp.focus();
+      }
+    };
     el.appendChild(b);
   });
 }
@@ -100,15 +114,22 @@ function getPrevUserMessage(chat, msgId) {
 }
 
 export async function regenerateMessage(msgId) {
-  if (state.streaming) { showToast('Đang tạo câu trả lời, vui lòng chờ...'); return; }
+  if (state.streaming) {
+    showToast('Đang tạo câu trả lời, vui lòng chờ...');
+    return;
+  }
   const chat = getActiveChat();
   if (!chat) return;
+
   const idx = chat.messages.findIndex(m => m.id === msgId);
   if (idx < 0) return;
 
   let uIdx = -1;
   for (let i = idx - 1; i >= 0; i--) {
-    if (chat.messages[i].role === 'user') { uIdx = i; break; }
+    if (chat.messages[i].role === 'user') {
+      uIdx = i;
+      break;
+    }
   }
   if (uIdx < 0) return;
 
@@ -120,7 +141,11 @@ export async function regenerateMessage(msgId) {
   db.put('chats', chat).catch(console.error);
   emit('chats-changed');
 
-  await sendMessage(userMsg.content, userMsg.image, userMsg.quizResult ? { quizResult: userMsg.quizResult } : {});
+  await sendMessage(
+    userMsg.content,
+    userMsg.image,
+    userMsg.quizResult ? { quizResult: userMsg.quizResult } : {}
+  );
 }
 
 function rateMessage(msgId, type) {
@@ -131,21 +156,23 @@ function rateMessage(msgId, type) {
 
   const prevUser = getPrevUserMessage(chat, msgId);
   const promptText = normalizeText(prevUser?.content || '');
-  const answerText = normalizeText(msg.content || '').slice(0, 220);
+  const answerText = normalizeText(msg.content || '').slice(0, 300);
 
-     if (msg.feedback === type) {
-      msg.feedback = null;
-      showToast('Đã bỏ đánh giá');
-    } else {
-      msg.feedback = type;
-      // Gửi ngầm cho AI để tạo memory rút kinh nghiệm (không hiện lên chat)
-      recordFeedbackWithAI({
-        liked: type === 'like',
-        promptText,
-        answerText
-      });
-      showToast(type === 'like' ? '👍 Đã ghi nhận đánh giá' : '👎 Đã ghi nhận để cải thiện');
-    }
+  if (msg.feedback === type) {
+    msg.feedback = null;
+    showToast('Đã bỏ đánh giá');
+  } else {
+    msg.feedback = type;
+
+    // Gửi ngầm cho AI để rút kinh nghiệm và lưu vào Memory (không hiện lên chat)
+    recordFeedbackWithAI({
+      liked: type === 'like',
+      promptText,
+      answerText
+    });
+
+    showToast(type === 'like' ? '👍 Đã ghi nhận đánh giá' : '👎 Đã ghi nhận để cải thiện');
+  }
 
   chat.updatedAt = Date.now();
   db.put('chats', chat).catch(console.error);
@@ -173,6 +200,7 @@ function renderMsgActions(actionsEl, msg) {
     return b;
   };
 
+  // Copy
   const copyBtn = mkBtn('', 'Copy câu trả lời', ICONS.copy, () => {
     navigator.clipboard.writeText(msg.content || '').then(() => {
       copyBtn.classList.add('copied');
@@ -182,25 +210,41 @@ function renderMsgActions(actionsEl, msg) {
   });
   actionsEl.appendChild(copyBtn);
 
-  const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => regenerateMessage(msg.id));
+  // Làm lại
+  const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => {
+    regenerateMessage(msg.id);
+  });
   actionsEl.appendChild(regenBtn);
 
-  const likeBtn = mkBtn('rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''), 'Thích câu trả lời', ICONS.thumbUp, () => rateMessage(msg.id, 'like'));
+  // Thích
+  const likeBtn = mkBtn(
+    'rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''),
+    'Thích câu trả lời',
+    ICONS.thumbUp,
+    () => rateMessage(msg.id, 'like')
+  );
   likeBtn.dataset.rate = 'like';
   actionsEl.appendChild(likeBtn);
 
-  const dislikeBtn = mkBtn('rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''), 'Không thích câu trả lời', ICONS.thumbDown, () => rateMessage(msg.id, 'dislike'));
+  // Không thích
+  const dislikeBtn = mkBtn(
+    'rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''),
+    'Không thích câu trả lời',
+    ICONS.thumbDown,
+    () => rateMessage(msg.id, 'dislike')
+  );
   dislikeBtn.dataset.rate = 'dislike';
   actionsEl.appendChild(dislikeBtn);
 }
 
-// Tạo thẻ hiển thị kết quả quiz trong chat (giống như hình ảnh/card)
+// Thẻ hiển thị kết quả Quiz trong khung chat (dạng card giống hình ảnh)
 export function buildQuizResultCardElement(qr) {
   const card = document.createElement('div');
   card.className = 'quiz-result-card';
 
   const head = document.createElement('div');
   head.className = 'quiz-result-head';
+
   const title = document.createElement('div');
   title.className = 'quiz-result-title';
   renderRichText(title, '📝 ' + (qr.title || 'Kết quả Quiz'));
@@ -212,13 +256,17 @@ export function buildQuizResultCardElement(qr) {
     badge.textContent = `🏆 ${qr.score}/${qr.totalGradable} câu đúng`;
     head.appendChild(badge);
   }
+
   card.appendChild(head);
 
   const list = document.createElement('div');
   list.className = 'quiz-result-answers';
-  (qr.answers || []).forEach((a) => {
+
+  (qr.answers || []).forEach(a => {
     const row = document.createElement('div');
-    row.className = 'quiz-result-row' + (a.isCorrect === true ? ' is-correct' : a.isCorrect === false ? ' is-wrong' : '');
+    row.className =
+      'quiz-result-row' +
+      (a.isCorrect === true ? ' is-correct' : a.isCorrect === false ? ' is-wrong' : '');
 
     const qEl = document.createElement('div');
     qEl.className = 'quiz-result-q';
@@ -246,6 +294,7 @@ export function buildQuizResultCardElement(qr) {
 
     list.appendChild(row);
   });
+
   card.appendChild(list);
 
   if (qr.packText) {
@@ -256,7 +305,8 @@ export function buildQuizResultCardElement(qr) {
     copyBtn.className = 'msg-action-btn';
     copyBtn.style.cssText = 'width:auto;padding:5px 10px;font-size:11px;display:inline-flex;';
     copyBtn.textContent = '📋 Copy gói nén';
-    copyBtn.onclick = () => navigator.clipboard.writeText(qr.packText).then(() => showToast('📋 Đã copy gói nén'));
+    copyBtn.onclick = () =>
+      navigator.clipboard.writeText(qr.packText).then(() => showToast('📋 Đã copy gói nén'));
 
     const dlBtn = document.createElement('button');
     dlBtn.className = 'msg-action-btn';
@@ -282,6 +332,8 @@ export function buildQuizResultCardElement(qr) {
 
 export function appendMsgDOM(msg, anim = true) {
   const inner = $('chat-inner');
+  if (!inner) return document.createElement('div');
+
   const w = document.createElement('div');
   w.dataset.msgId = msg.id;
 
@@ -289,33 +341,64 @@ export function appendMsgDOM(msg, anim = true) {
     w.className = 'msg-user' + (anim ? ' msg-animate-user' : '');
 
     if (msg.quizResult) {
-      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button></div>`;
+      w.innerHTML = `
+        <div class="msg-user-actions">
+          <button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button>
+          <button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button>
+        </div>
+      `;
       w.appendChild(buildQuizResultCardElement(msg.quizResult));
     } else {
       const content = normalizeText(msg.content || '');
-      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${content ? esc(content) : ''}</div>`;
+      w.innerHTML = `
+        <div class="msg-user-actions">
+          <button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button>
+          <button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button>
+        </div>
+        <div class="msg-user-bubble">
+          ${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}
+          ${content ? esc(content) : ''}
+        </div>
+      `;
     }
   } else {
     w.className = 'msg-ai' + (anim ? ' msg-animate-ai' : '');
-    w.innerHTML = `<div class="msg-ai-avatar nebul-core">${avatarMini()}</div><div class="msg-ai-body"><div class="msg-ai-label">Astra Genius</div><div class="msg-ai-content markdown-body"></div><div class="msg-actions"></div></div>`;
+    w.innerHTML = `
+      <div class="msg-ai-avatar nebul-core">${avatarMini()}</div>
+      <div class="msg-ai-body">
+        <div class="msg-ai-label">Astra Genius</div>
+        <div class="msg-ai-content markdown-body"></div>
+        <div class="msg-actions"></div>
+      </div>
+    `;
     if (msg.content) {
       const c = w.querySelector('.msg-ai-content');
-      renderFinalAssistantContent(msg.content, c, { processQuizBlocks, processQuizPackPreviews });
+      renderFinalAssistantContent(msg.content, c, {
+        processQuizBlocks,
+        processQuizPackPreviews
+      });
       renderMsgActions(w.querySelector('.msg-actions'), msg);
     }
   }
 
   inner.appendChild(w);
-  w.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-    const a = b.dataset.a;
-    if (a === 'copy') navigator.clipboard.writeText(msg.quizResult?.packText || msg.content || '').then(() => showToast('📋 Đã copy'));
-    if (a === 'del') {
-      const c = getActiveChat();
-      if (!c) return;
-      c.messages = c.messages.filter(x => x.id !== msg.id);
-      w.remove();
-      db.put('chats', c).catch(console.error);
-    }
+
+  w.querySelectorAll('[data-a]').forEach(b => {
+    b.onclick = () => {
+      const a = b.dataset.a;
+      if (a === 'copy') {
+        navigator.clipboard
+          .writeText(msg.quizResult?.packText || msg.quizResult?.readableText || msg.content || '')
+          .then(() => showToast('📋 Đã copy'));
+      }
+      if (a === 'del') {
+        const c = getActiveChat();
+        if (!c) return;
+        c.messages = c.messages.filter(x => x.id !== msg.id);
+        w.remove();
+        db.put('chats', c).catch(console.error);
+      }
+    };
   });
 
   return w;
@@ -323,10 +406,14 @@ export function appendMsgDOM(msg, anim = true) {
 
 export async function sendMessage(text, image = null, extra = {}) {
   if (state.streaming) return;
+
   let chat = getActiveChat();
   if (!chat) chat = createChat();
 
-  const finalText = normalizeText(text) || (image ? 'Hãy mô tả và phân tích hình ảnh này.' : '');
+  const finalText =
+    normalizeText(text) ||
+    (image ? 'Hãy mô tả và phân tích hình ảnh này.' : '');
+
   const um = {
     id: uid(),
     role: 'user',
@@ -335,9 +422,19 @@ export async function sendMessage(text, image = null, extra = {}) {
     ts: Date.now(),
     quizResult: extra.quizResult || null
   };
-  const am = { id: uid(), role: 'assistant', content: '', ts: Date.now() };
+  const am = {
+    id: uid(),
+    role: 'assistant',
+    content: '',
+    ts: Date.now()
+  };
+
   chat.messages.push(um, am);
-    if (finalText && !extra.quizResult) recordUserQuery(finalText);
+
+  // Ghi nhận câu hỏi vào bộ đếm để cứ 4-5 câu tạo 1 memory mới (chạy nền)
+  if (finalText && !extra.quizResult) {
+    try { recordUserQuery(finalText); } catch {}
+  }
 
   const wEl = $('welcome');
   if (wEl) wEl.classList.add('hidden-welcome', 'hidden');
@@ -367,15 +464,44 @@ export async function sendMessage(text, image = null, extra = {}) {
     emit('chats-changed');
   }
 
+  // ===== TỰ ĐỘNG TÌM KIẾM WEB =====
+  let searchContext = '';
+  if (!extra.quizResult && finalText && finalText.length > 10) {
+    try {
+      think.innerHTML = `<span>Đang tra cứu thông tin</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
+      const searchResult = await webSearch(finalText);
+      if (searchResult) {
+        searchContext =
+          `\n\n=== THÔNG TIN TÌM KIẾM WEB ===\n${searchResult}\n` +
+          `(Dùng thông tin này để trả lời nếu liên quan. Nếu không có thông tin phù hợp, hãy nói rõ là chưa tra cứu được thay vì hỏi ngược người dùng.)`;
+      }
+      think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
+    } catch (e) {
+      console.warn('Web search error:', e);
+    }
+  }
+
   const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
-  const sys = mode.instruction + MATH_INSTRUCTION + ESSAY_INSTRUCTION + QUIZ_INSTRUCTION +
-  (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
-  buildMemoryContext(finalText) +
-  searchContext;
+  const sys =
+    mode.instruction +
+    MATH_INSTRUCTION +
+    ESSAY_INSTRUCTION +
+    QUIZ_INSTRUCTION +
+    (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
+    buildMemoryContext(finalText) +
+    searchContext;
+
+  const apiMsgs = [{ role: 'system', content: sys }];
+
+  // Gói giải nén nếu người dùng dán [ASTRA-QUIZ-PACK]
+  const decodedPackContext =
+    !extra.quizResult && finalText.includes('[ASTRA-QUIZ-PACK:')
+      ? await unpackQuizPacksInText(finalText)
+      : '';
 
   for (let i = 0; i < chat.messages.length; i++) {
     const m = chat.messages[i];
-    if ((m.role === 'user' || m.role === 'assistant') && (m.content || m.image)) {
+    if ((m.role === 'user' || m.role === 'assistant') && (m.content || m.image || m.quizResult)) {
       if (m.image) {
         apiMsgs.push({
           role: 'user',
@@ -385,9 +511,11 @@ export async function sendMessage(text, image = null, extra = {}) {
           ]
         });
       } else {
-        let contentToSend = normalizeText(m.content);
+        let contentToSend = normalizeText(m.content || '');
         if (m.quizResult) {
           contentToSend = `${m.quizResult.readableText}\n\n[GÓI NÉN]:\n${m.quizResult.packText}`;
+        } else if (m.role === 'user' && m.id === um.id && decodedPackContext) {
+          contentToSend = `${contentToSend}\n\n[Nội dung giải nén từ gói nén câu trả lời]:\n${decodedPackContext}`;
         }
         apiMsgs.push({ role: m.role, content: contentToSend });
       }
@@ -402,30 +530,40 @@ export async function sendMessage(text, image = null, extra = {}) {
       signal: state.abortController.signal,
       hasImage: !!image,
       onDelta: (_, full) => {
-        think.remove();
+        if (think.parentElement) think.remove();
         streamRender(full);
         if (state.isNearBottom) scrollBottom(sc);
         updateScrollBtn();
       },
       onDone: (full) => {
         streamRender.cancel();
-        think.remove();
+        if (think.parentElement) think.remove();
+
         am.content = normalizeText(full) || '(không có phản hồi)';
-        renderFinalAssistantContent(am.content, contentEl, { processQuizBlocks, processQuizPackPreviews });
+        renderFinalAssistantContent(am.content, contentEl, {
+          processQuizBlocks,
+          processQuizPackPreviews
+        });
         renderMsgActions(actionsEl, am);
-        
+
         chat.updatedAt = Date.now();
         db.put('chats', chat).catch(console.error);
         emit('chats-changed');
+
         if (state.isNearBottom) scrollBottom(sc);
         updateScrollBtn();
       },
       onError: (e) => {
         streamRender.cancel();
-        think.remove();
+        if (think.parentElement) think.remove();
+
         am.content = '⚠️ ' + (e.message || 'Không kết nối được AI');
-        renderFinalAssistantContent(am.content, contentEl, { processQuizBlocks, processQuizPackPreviews });
+        renderFinalAssistantContent(am.content, contentEl, {
+          processQuizBlocks,
+          processQuizPackPreviews
+        });
         renderMsgActions(actionsEl, am);
+
         if (state.isNearBottom) scrollBottom(sc);
         updateScrollBtn();
       }
@@ -440,23 +578,37 @@ export async function sendMessage(text, image = null, extra = {}) {
 
 export function initChat() {
   updateSendBtn();
-  subscribe('request-new-chat', () => { createChat(); });
-  subscribe('request-open-chat', (id) => { openChat(id); });
+
+  subscribe('request-new-chat', () => {
+    createChat();
+  });
+
+  subscribe('request-open-chat', (id) => {
+    openChat(id);
+  });
+
   subscribe('request-regenerate-last', async () => {
     const c = getActiveChat();
     if (!c || state.streaming || !c.messages.length) return;
+
     const last = c.messages[c.messages.length - 1];
-    if (last.role === 'assistant') await regenerateMessage(last.id);
-    else if (last.role === 'user') {
+    if (last.role === 'assistant') {
+      await regenerateMessage(last.id);
+    } else if (last.role === 'user') {
       c.messages.pop();
       document.querySelector(`[data-msg-id="${last.id}"]`)?.remove();
       db.put('chats', c).catch(console.error);
-      await sendMessage(last.content, last.image, last.quizResult ? { quizResult: last.quizResult } : {});
+      await sendMessage(
+        last.content,
+        last.image,
+        last.quizResult ? { quizResult: last.quizResult } : {}
+      );
     }
   });
+
   subscribe('mode-changed', renderSuggestions);
 
-  // Khi người dùng bấm Xác nhận ở bất kỳ Quiz nào -> hiện card kết quả trong chat và gửi cho AI
+  // Khi người dùng bấm Xác nhận Quiz -> hiện thẻ kết quả trong chat + tự gửi cho AI
   subscribe('quiz-confirmed', async (resultData) => {
     const textForAi = `${resultData.readableText}\n\n[GÓI NÉN]:\n${resultData.packText}`;
     await sendMessage(textForAi, null, { quizResult: resultData });

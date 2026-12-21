@@ -465,31 +465,34 @@ export async function sendMessage(text, image = null, extra = {}) {
   }
 
   // ===== TỰ ĐỘNG TÌM KIẾM WEB =====
-  let searchContext = '';
-  if (!extra.quizResult && finalText && finalText.length > 10) {
-    try {
-      think.innerHTML = `<span>Đang tra cứu thông tin</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
-      const searchResult = await webSearch(finalText);
-      if (searchResult) {
-        searchContext =
-          `\n\n=== THÔNG TIN TÌM KIẾM WEB ===\n${searchResult}\n` +
-          `(Dùng thông tin này để trả lời nếu liên quan. Nếu không có thông tin phù hợp, hãy nói rõ là chưa tra cứu được thay vì hỏi ngược người dùng.)`;
-      }
-      think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
-    } catch (e) {
-      console.warn('Web search error:', e);
+let searchContext = '';
+if (!extra.quizResult && finalText && finalText.length > 4) {
+  try {
+    think.innerHTML = `<span>Đang tra cứu thông tin</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
+    const searchResult = await webSearch(finalText);
+    if (searchResult && searchResult.trim()) {
+      searchContext =
+        `\n\n=== THÔNG TIN TÌM KIẾM WEB (HỆ THỐNG ĐÃ TÌM KIẾM THÀNH CÔNG) ===\n${searchResult}\n\n` +
+        `YÊU CẦU BẮT BUỘC: Bạn ĐÃ có dữ liệu tra cứu ở trên. Hãy dùng nó để trả lời trực tiếp, tóm tắt rõ ràng cho người dùng. TUYỆT ĐỐI KHÔNG nói "mình không có quyền truy cập Internet" và KHÔNG yêu cầu người dùng gửi link.`;
+    } else {
+      searchContext =
+        `\n\n(Ghi chú hệ thống: Đã thử tra cứu web nhưng không tìm thấy kết quả phù hợp. Hãy trả lời bằng kiến thức sẵn có của bạn một cách hữu ích, KHÔNG yêu cầu người dùng gửi link hay nói không có quyền truy cập Internet.)`;
     }
+    think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
+  } catch (e) {
+    console.warn('Web search error:', e);
   }
+}
 
   const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
   const sys =
-    mode.instruction +
-    MATH_INSTRUCTION +
-    ESSAY_INSTRUCTION +
-    QUIZ_INSTRUCTION +
-    (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
-    buildMemoryContext(finalText) +
-    searchContext;
+  mode.instruction +
+  MATH_INSTRUCTION +
+  ESSAY_INSTRUCTION +
+  QUIZ_INSTRUCTION +
+  (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
+  buildMemoryContext(finalText) +
+  searchContext;
 
   const apiMsgs = [{ role: 'system', content: sys }];
 

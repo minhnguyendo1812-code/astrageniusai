@@ -1476,3 +1476,17 @@ html[data-theme="LIGHT"] .quiz-result-a {
   border-top: 1px dashed rgba(251, 191, 36, 0.25);
   flex-wrap: wrap;
 }
+/* Sửa lỗi bong bóng tin nhắn người dùng bị lệch / khoảng trắng lớn */
+.msg-user {
+  align-items: flex-end;
+}
+.msg-user-bubble {
+  white-space: pre-wrap;
+  text-align: left;
+  line-height: 1.5;
+  width: fit-content;
+  max-width: min(85%, 640px);
+}
+.msg-user-bubble:empty {
+  display: none;
+}

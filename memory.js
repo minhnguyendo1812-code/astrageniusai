@@ -12,6 +12,17 @@ const STOP_WORDS = new Set([
   'trong','này','đó','thì','mà','để','đã','đang','sẽ','như','hãy','giúp','mình','cần','muốn'
 ]);
 
+// Nội dung rác / lỗi API không được lưu vào memory
+const BAD_CONTENT_RE = /paid balance|top up|enter\.pollinations|credit|rate limit|quota|insufficient|unauthorized|api key|http \d{3}|error|exception|stack trace|github|vercel/i;
+
+function isBadContent(s) {
+  const t = String(s || '').trim();
+  if (!t || t.length < 4) return true;
+  if (t.length > 400) return true;
+  if (BAD_CONTENT_RE.test(t)) return true;
+  return false;
+}
+
 export function extractKeywords(t) {
   return Array.from(new Set(
     normalizeText(t || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/)
@@ -20,19 +31,31 @@ export function extractKeywords(t) {
 }
 
 export function loadNodes() {
-  try { return JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); }
-  catch { return []; }
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+    const cleaned = raw.filter(n => n && !isBadContent(n.content));
+    if (cleaned.length !== raw.length) {
+      localStorage.setItem(STORE_KEY, JSON.stringify(cleaned));
+    }
+    return cleaned;
+  } catch { return []; }
 }
 
 export function saveNodes(n) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(n.slice(0, 200))); }
-  catch {}
+  try {
+    const clean = n
+      .filter(x => x && !isBadContent(x.content))
+      .map(x => ({ ...x, content: normalizeText(x.content).slice(0, 300) }))
+      .slice(0, 120);
+    localStorage.setItem(STORE_KEY, JSON.stringify(clean));
+  } catch {}
 }
 
 export function addNode(c, opts = {}) {
+  const s = normalizeText(c || '').slice(0, 300);
+  if (isBadContent(s)) return;
+
   const n = loadNodes();
-  const s = normalizeText(c || '').trim();
-  if (s.length < 4) return;
   const existing = n.find(x => x.content.toLowerCase() === s.toLowerCase());
   if (existing) {
     existing.importance = Math.min(10, (existing.importance || 5) + (opts.boost ? 2 : 0));
@@ -40,6 +63,7 @@ export function addNode(c, opts = {}) {
     saveNodes(n);
     return;
   }
+
   n.unshift({
     id: 'm_' + uid(),
     content: s,
@@ -51,7 +75,6 @@ export function addNode(c, opts = {}) {
   saveNodes(n);
 }
 
-// ===== LƯU CÂU HỎI GẦN ĐÂY & ĐẾM NGƯỠNG 4-5 CÂU =====
 function randomThreshold() { return Math.random() < 0.5 ? 4 : 5; }
 
 function loadPending() {
@@ -76,14 +99,13 @@ function saveMeta(meta) {
   try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch {}
 }
 
-// Gọi AI ngầm (không stream, không hiện lên chat)
-async function callAIHidden(messages, maxTokens = 80) {
+async function callAIHidden(messages, maxTokens = 60) {
   const key = (typeof POLLINATIONS_API_KEY === 'string') ? POLLINATIONS_API_KEY.trim() : '';
   if (!key || key.includes('THAY_KEY') || key.includes('DAN_API_KEY')) return null;
 
   const models = ['openai-fast', 'openai'];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), 12000);
 
   try {
     for (const model of models) {
@@ -104,9 +126,16 @@ async function callAIHidden(messages, maxTokens = 80) {
           signal: controller.signal
         });
         if (!res.ok) continue;
+
         const data = await res.json();
-        const text = data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? '';
-        if (text) return String(text).trim();
+        let text = data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? '';
+        text = normalizeText(text);
+
+        if (!text) continue;
+        if (isBadContent(text)) continue;
+        if (text.length > 200) text = text.slice(0, 200);
+
+        return text;
       } catch (e) {
         if (e.name === 'AbortError') break;
       }
@@ -123,30 +152,27 @@ async function consolidatePendingQueries(snapshot) {
   if (consolidating) return;
   consolidating = true;
   try {
-    const list = (snapshot || []).map(x => normalizeText(x).trim()).filter(Boolean);
+    const list = (snapshot || []).map(x => normalizeText(x)).filter(Boolean);
     if (list.length < 3) return;
 
     const joined = list.join(' ');
     const keywords = extractKeywords(joined);
-    if (keywords.length < 2) return; // quá ít thông tin -> không cần tạo memory
+    if (keywords.length < 2) return;
 
     const numbered = list.map((q, i) => `${i + 1}. ${q}`).join('\n');
     const aiText = await callAIHidden([
       {
         role: 'system',
-        content: 'Bạn là trợ lý ghi nhớ ngắn gọn. Dựa trên các câu hỏi gần đây của người dùng, hãy viết DUY NHẤT 1 câu tiếng Việt ngắn (dưới 25 từ) mô tả lĩnh vực/chủ đề người dùng đang quan tâm hoặc hay hỏi. Nếu các câu hỏi rời rạc, quá ngắn hoặc không có chủ đề rõ ràng, chỉ trả lời: KHONG'
+        content: 'Bạn là trợ lý ghi nhớ ngắn gọn. Dựa trên các câu hỏi gần đây, viết DUY NHẤT 1 câu tiếng Việt thật ngắn (dưới 18 từ) mô tả lĩnh vực/chủ đề người dùng quan tâm. Nếu các câu rời rạc hoặc không rõ chủ đề, trả lời: KHONG'
       },
-      {
-        role: 'user',
-        content: `Các câu hỏi gần đây:\n${numbered}`
-      }
-    ], 70);
+      { role: 'user', content: `Các câu hỏi:\n${numbered}` }
+    ], 60);
 
     if (aiText) {
       const t = aiText.trim();
-      if (/^khong$/i.test(t)) return; // AI xác nhận không cần thiết -> không tạo
-      if (t.length >= 6) {
-        addNode(`Người dùng quan tâm/hay hỏi: ${t}`, {
+      if (/^khong$/i.test(t)) return;
+      if (t.length >= 6 && !isBadContent(t)) {
+        addNode(`Quan tâm: ${t.slice(0, 110)}`, {
           category: 'interest',
           importance: 6,
           extraKeywords: joined
@@ -155,11 +181,11 @@ async function consolidatePendingQueries(snapshot) {
       return;
     }
 
-    // Không gọi được AI -> fallback heuristic
+    // Fallback heuristic
     const top = keywords.slice(0, 5);
     const avgLen = list.reduce((s, x) => s + x.length, 0) / list.length;
     if (top.length >= 2 && avgLen >= 14) {
-      addNode(`Người dùng thường hỏi về: ${top.join(', ')}`, {
+      addNode(`Quan tâm: ${top.join(', ').slice(0, 110)}`, {
         category: 'interest',
         importance: 6,
         extraKeywords: joined
@@ -172,9 +198,8 @@ async function consolidatePendingQueries(snapshot) {
   }
 }
 
-// Gọi mỗi khi người dùng gửi 1 câu hỏi mới
 export function recordUserQuery(query) {
-  const q = normalizeText(query || '').trim();
+  const q = normalizeText(query || '');
   if (!q || q.length < 8) return;
   if (q.includes('[ASTRA-QUIZ-PACK:')) return;
   if (q.startsWith('Hãy mô tả và phân tích hình ảnh')) return;
@@ -182,7 +207,6 @@ export function recordUserQuery(query) {
   const pending = loadPending();
   const meta = loadMeta();
 
-  // tránh thêm trùng lặp liên tiếp
   const last = pending[pending.length - 1];
   if (!last || last.toLowerCase() !== q.toLowerCase()) {
     pending.push(q);
@@ -194,12 +218,10 @@ export function recordUserQuery(query) {
 
   if (meta.count >= meta.threshold && !consolidating) {
     const snapshot = pending.slice();
-    // reset ngay để các câu mới không bị lẫn
     savePending([]);
     meta.count = 0;
     meta.threshold = randomThreshold();
     saveMeta(meta);
-    // chạy ngầm, không chặn UI
     consolidatePendingQueries(snapshot);
   } else {
     savePending(pending);
@@ -207,10 +229,9 @@ export function recordUserQuery(query) {
   }
 }
 
-// Gọi khi người dùng bấm 👍 / 👎
 export async function recordFeedbackWithAI({ liked, promptText, answerText }) {
-  const p = normalizeText(promptText || '').slice(0, 200);
-  const a = normalizeText(answerText || '').slice(0, 300);
+  const p = normalizeText(promptText || '').slice(0, 180);
+  const a = normalizeText(answerText || '').slice(0, 220);
   if (!p && !a) return;
 
   const label = liked ? 'THÍCH' : 'KHÔNG THÍCH';
@@ -219,39 +240,37 @@ export async function recordFeedbackWithAI({ liked, promptText, answerText }) {
     const aiText = await callAIHidden([
       {
         role: 'system',
-        content: 'Bạn là trợ lý rút kinh nghiệm trả lời. Người dùng vừa đánh giá THÍCH hoặc KHÔNG THÍCH một câu trả lời. Hãy viết DUY NHẤT 1 câu tiếng Việt ngắn (dưới 25 từ) để ghi nhớ kinh nghiệm cho các lần sau (nên làm gì hoặc tránh gì) dựa trên câu hỏi và câu trả lời. Không giải thích thêm. Nếu không có gì rõ ràng, trả lời: KHONG'
+        content: 'Bạn rút kinh nghiệm trả lời. Người dùng vừa đánh giá THÍCH hoặc KHÔNG THÍCH. Viết DUY NHẤT 1 câu tiếng Việt thật ngắn (dưới 18 từ) nên làm gì hoặc tránh gì cho lần sau. Nếu không rõ, trả lời: KHONG'
       },
       {
         role: 'user',
         content: `Câu hỏi: ${p}\nCâu trả lời (trích): ${a}\nĐánh giá: ${label}`
       }
-    ], 70);
+    ], 60);
 
     if (aiText) {
       const t = aiText.trim();
       if (/^khong$/i.test(t)) return;
-      if (t.length >= 6) {
-        addNode(`Rút kinh nghiệm (${label}): ${t}`, {
+      if (t.length >= 6 && !isBadContent(t)) {
+        addNode(`Rút kinh nghiệm (${label}): ${t.slice(0, 100)}`, {
           category: liked ? 'feedback-like' : 'feedback-dislike',
           importance: liked ? 7 : 8,
           boost: true,
           extraKeywords: p + ' ' + a
         });
-        return;
       }
+      return;
     }
 
     // Fallback nếu không gọi được AI
     if (liked) {
-      addNode(
-        `Người dùng THÍCH câu trả lời cho: "${p.slice(0, 140)}". Hãy giữ phong cách và cách trình bày tương tự cho các câu hỏi liên quan.`,
-        { category: 'feedback-like', importance: 7, boost: true, extraKeywords: p + ' ' + a }
-      );
+      addNode(`Thích cách trả lời câu: "${p.slice(0, 80)}"`, {
+        category: 'feedback-like', importance: 7, boost: true, extraKeywords: p + ' ' + a
+      });
     } else {
-      addNode(
-        `Người dùng KHÔNG THÍCH câu trả lời cho: "${p.slice(0, 140)}". Hãy tránh cách trả lời này, thay đổi cách trình bày hoặc hỏi lại nếu chưa rõ.`,
-        { category: 'feedback-dislike', importance: 8, boost: true, extraKeywords: p + ' ' + a }
-      );
+      addNode(`Không thích cách trả lời câu: "${p.slice(0, 80)}"`, {
+        category: 'feedback-dislike', importance: 8, boost: true, extraKeywords: p + ' ' + a
+      });
     }
   } catch (e) {
     console.warn('recordFeedbackWithAI:', e);
@@ -270,7 +289,6 @@ export function buildMemoryContext(q) {
 
   let picked = scored.map(x => x.n);
 
-  // Luôn ưu tiên kèm 1-2 memory về sở thích / feedback gần nhất nếu chưa có
   const hasSpecial = picked.some(n => ['interest', 'feedback-like', 'feedback-dislike'].includes(n.category));
   if (!hasSpecial) {
     const specials = nodes
@@ -281,6 +299,6 @@ export function buildMemoryContext(q) {
 
   if (!picked.length) return '';
   return '\n\n=== NGỮ CẢNH BỘ NHỚ ===\n' +
-    picked.map((n, i) => `${i + 1}. ${n.content}`).join('\n') +
+    picked.map((n, i) => `${i + 1}. ${n.content.slice(0, 160)}`).join('\n') +
     '\n(Dùng thông tin này nếu liên quan — đừng nhắc lại y nguyên.)';
 }

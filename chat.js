@@ -10,9 +10,21 @@ import {
 import { state, subscribe, emit, getActiveChat } from './state.js';
 import { db } from './storage.js';
 import { streamChat } from './ai.js';
-import { renderFinalAssistantContent, makeStreamRenderer, renderRichText } from './renderer.js';
-import { processQuizBlocks, processQuizPackPreviews, unpackQuizPacksInText } from './quiz.js';
-import { buildMemoryContext, recordUserQuery, recordFeedbackWithAI } from './memory.js';
+import {
+  renderFinalAssistantContent,
+  makeStreamRenderer,
+  renderRichText
+} from './renderer.js';
+import {
+  processQuizBlocks,
+  processQuizPackPreviews,
+  unpackQuizPacksInText
+} from './quiz.js';
+import {
+  buildMemoryContext,
+  recordUserQuery,
+  recordFeedbackWithAI
+} from './memory.js';
 import { webSearch } from './search.js';
 import {
   uid,
@@ -88,6 +100,7 @@ export function renderSuggestions() {
   const el = $('welcome-suggestions');
   if (!el) return;
   el.innerHTML = '';
+
   mode.suggestions.forEach(s => {
     const b = document.createElement('button');
     b.className = 'suggestion-btn glass';
@@ -118,6 +131,7 @@ export async function regenerateMessage(msgId) {
     showToast('Đang tạo câu trả lời, vui lòng chờ...');
     return;
   }
+
   const chat = getActiveChat();
   if (!chat) return;
 
@@ -164,7 +178,7 @@ function rateMessage(msgId, type) {
   } else {
     msg.feedback = type;
 
-    // Gửi ngầm cho AI để rút kinh nghiệm và lưu vào Memory (không hiện lên chat)
+    // Gửi ngầm cho AI để rút kinh nghiệm và lưu vào Memory
     recordFeedbackWithAI({
       liked: type === 'like',
       promptText,
@@ -200,7 +214,6 @@ function renderMsgActions(actionsEl, msg) {
     return b;
   };
 
-  // Copy
   const copyBtn = mkBtn('', 'Copy câu trả lời', ICONS.copy, () => {
     navigator.clipboard.writeText(msg.content || '').then(() => {
       copyBtn.classList.add('copied');
@@ -210,13 +223,11 @@ function renderMsgActions(actionsEl, msg) {
   });
   actionsEl.appendChild(copyBtn);
 
-  // Làm lại
   const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => {
     regenerateMessage(msg.id);
   });
   actionsEl.appendChild(regenBtn);
 
-  // Thích
   const likeBtn = mkBtn(
     'rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''),
     'Thích câu trả lời',
@@ -226,7 +237,6 @@ function renderMsgActions(actionsEl, msg) {
   likeBtn.dataset.rate = 'like';
   actionsEl.appendChild(likeBtn);
 
-  // Không thích
   const dislikeBtn = mkBtn(
     'rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''),
     'Không thích câu trả lời',
@@ -237,7 +247,6 @@ function renderMsgActions(actionsEl, msg) {
   actionsEl.appendChild(dislikeBtn);
 }
 
-// Thẻ hiển thị kết quả Quiz trong khung chat (dạng card giống hình ảnh)
 export function buildQuizResultCardElement(qr) {
   const card = document.createElement('div');
   card.className = 'quiz-result-card';
@@ -355,10 +364,7 @@ export function appendMsgDOM(msg, anim = true) {
           <button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button>
           <button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button>
         </div>
-        <div class="msg-user-bubble">
-          ${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}
-          ${content ? esc(content) : ''}
-        </div>
+        <div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${content ? esc(content) : ''}</div>
       `;
     }
   } else {
@@ -371,6 +377,7 @@ export function appendMsgDOM(msg, anim = true) {
         <div class="msg-actions"></div>
       </div>
     `;
+
     if (msg.content) {
       const c = w.querySelector('.msg-ai-content');
       renderFinalAssistantContent(msg.content, c, {
@@ -410,9 +417,9 @@ export async function sendMessage(text, image = null, extra = {}) {
   let chat = getActiveChat();
   if (!chat) chat = createChat();
 
-  const finalText =
-    normalizeText(text) ||
-    (image ? 'Hãy mô tả và phân tích hình ảnh này.' : '');
+  // Dọn sạch khoảng trắng thừa để bong bóng tin nhắn gọn gàng
+  const rawText = normalizeText(text).replace(/\n{3,}/g, '\n\n').trim();
+  const finalText = rawText || (image ? 'Hãy mô tả và phân tích hình ảnh này.' : '');
 
   const um = {
     id: uid(),
@@ -431,7 +438,7 @@ export async function sendMessage(text, image = null, extra = {}) {
 
   chat.messages.push(um, am);
 
-  // Ghi nhận câu hỏi vào bộ đếm để cứ 4-5 câu tạo 1 memory mới (chạy nền)
+  // Ghi nhận câu hỏi vào bộ đếm để 4–5 câu tổng hợp thành 1 Memory
   if (finalText && !extra.quizResult) {
     try { recordUserQuery(finalText); } catch {}
   }
@@ -465,38 +472,37 @@ export async function sendMessage(text, image = null, extra = {}) {
   }
 
   // ===== TỰ ĐỘNG TÌM KIẾM WEB =====
-let searchContext = '';
-if (!extra.quizResult && finalText && finalText.length > 4) {
-  try {
-    think.innerHTML = `<span>Đang tra cứu thông tin</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
-    const searchResult = await webSearch(finalText);
-    if (searchResult && searchResult.trim()) {
-      searchContext =
-        `\n\n=== THÔNG TIN TÌM KIẾM WEB (HỆ THỐNG ĐÃ TÌM KIẾM THÀNH CÔNG) ===\n${searchResult}\n\n` +
-        `YÊU CẦU BẮT BUỘC: Bạn ĐÃ có dữ liệu tra cứu ở trên. Hãy dùng nó để trả lời trực tiếp, tóm tắt rõ ràng cho người dùng. TUYỆT ĐỐI KHÔNG nói "mình không có quyền truy cập Internet" và KHÔNG yêu cầu người dùng gửi link.`;
-    } else {
-      searchContext =
-        `\n\n(Ghi chú hệ thống: Đã thử tra cứu web nhưng không tìm thấy kết quả phù hợp. Hãy trả lời bằng kiến thức sẵn có của bạn một cách hữu ích, KHÔNG yêu cầu người dùng gửi link hay nói không có quyền truy cập Internet.)`;
+  let searchContext = '';
+  if (!extra.quizResult && finalText && finalText.length > 4) {
+    try {
+      think.innerHTML = `<span>Đang tra cứu thông tin</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
+      const searchResult = await webSearch(finalText);
+      if (searchResult && searchResult.trim()) {
+        searchContext =
+          `\n\n=== THÔNG TIN TÌM KIẾM WEB (HỆ THỐNG ĐÃ TÌM KIẾM THÀNH CÔNG) ===\n${searchResult}\n\n` +
+          `YÊU CẦU BẮT BUỘC: Bạn ĐÃ có dữ liệu tra cứu ở trên. Hãy dùng nó để trả lời trực tiếp, tóm tắt rõ ràng cho người dùng. TUYỆT ĐỐI KHÔNG nói "mình không có quyền truy cập Internet" và KHÔNG yêu cầu người dùng gửi link.`;
+      } else {
+        searchContext =
+          `\n\n(Ghi chú hệ thống: Đã thử tra cứu web nhưng không tìm thấy kết quả phù hợp. Hãy trả lời bằng kiến thức sẵn có của bạn một cách hữu ích, KHÔNG yêu cầu người dùng gửi link hay nói không có quyền truy cập Internet.)`;
+      }
+      think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
+    } catch (e) {
+      console.warn('Web search error:', e);
     }
-    think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
-  } catch (e) {
-    console.warn('Web search error:', e);
   }
-}
 
   const mode = AI_MODES[state.mode] || AI_MODES.CHAT;
   const sys =
-  mode.instruction +
-  MATH_INSTRUCTION +
-  ESSAY_INSTRUCTION +
-  QUIZ_INSTRUCTION +
-  (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
-  buildMemoryContext(finalText) +
-  searchContext;
+    mode.instruction +
+    MATH_INSTRUCTION +
+    ESSAY_INSTRUCTION +
+    QUIZ_INSTRUCTION +
+    (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
+    buildMemoryContext(finalText) +
+    searchContext;
 
   const apiMsgs = [{ role: 'system', content: sys }];
 
-  // Gói giải nén nếu người dùng dán [ASTRA-QUIZ-PACK]
   const decodedPackContext =
     !extra.quizResult && finalText.includes('[ASTRA-QUIZ-PACK:')
       ? await unpackQuizPacksInText(finalText)
@@ -611,7 +617,6 @@ export function initChat() {
 
   subscribe('mode-changed', renderSuggestions);
 
-  // Khi người dùng bấm Xác nhận Quiz -> hiện thẻ kết quả trong chat + tự gửi cho AI
   subscribe('quiz-confirmed', async (resultData) => {
     const textForAi = `${resultData.readableText}\n\n[GÓI NÉN]:\n${resultData.packText}`;
     await sendMessage(textForAi, null, { quizResult: resultData });

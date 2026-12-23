@@ -7,13 +7,11 @@ import {
   processImageFile,
   clearImagePreview,
   scrollBottom,
-  isNearBottom
+  isNearBottom,
+  stopSpeaking,
+  showToast
 } from './utils.js';
-import {
-  initChat,
-  updateSendBtn,
-  renderActiveChat
-} from './chat.js';
+import { initChat, updateSendBtn, renderActiveChat } from './chat.js';
 import {
   initSidebar,
   loadAllData,
@@ -82,11 +80,9 @@ function initInputArea() {
     const t = normalizeText(inp.value.trim());
     const img = state.selectedImageBase64;
     if ((!t && !img) || state.streaming) return;
-
     inp.value = '';
     inp.style.height = 'auto';
     clearImagePreview();
-
     const chatMod = await import('./chat.js');
     await chatMod.sendMessage(t, img);
   };
@@ -110,7 +106,7 @@ function initInputArea() {
     const qb = document.createElement('button');
     qb.id = 'quiz-btn';
     qb.className = 'input-icon-btn';
-    qb.title = 'Tạo Quiz / Biểu mẫu (Xây dựng thế giới truyện...)';
+    qb.title = 'Tạo / Mở Quiz';
     qb.innerHTML = ICONS.quiz;
     qb.onclick = () => openQuizModal();
     micBtn.insertAdjacentElement('afterend', qb);
@@ -143,13 +139,11 @@ function initInputArea() {
   const inputArea = document.getElementById('input-area') || document.getElementById('input-box');
   if (inputArea) {
     ['dragenter', 'dragover'].forEach(ev => inputArea.addEventListener(ev, e => {
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       inputArea.style.outline = '2px dashed var(--accent)';
     }));
     ['dragleave', 'drop'].forEach(ev => inputArea.addEventListener(ev, e => {
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       inputArea.style.outline = '';
     }));
     inputArea.addEventListener('drop', async e => {
@@ -187,6 +181,7 @@ function initTopButtons() {
   document.getElementById('btn-settings').onclick = () =>
     alert('Đổi theme ở góc trên bên phải. API Key được cấu hình trong file config.js.');
 
+  // Giọng điệu
   const tb = document.getElementById('tone-btn');
   const updTone = () => {
     document.getElementById('tone-icon').textContent = state.tone === 'humor' ? '😎' : '🧐';
@@ -200,17 +195,25 @@ function initTopButtons() {
   };
   updTone();
 
+  // Nút loa = bật/tắt tự động đọc câu trả lời AI
   const sb = document.getElementById('btn-sound');
   const updSound = () => {
-    document.getElementById('sound-on-icon').classList.toggle('hidden', !state.muted);
-    document.getElementById('sound-off-icon').classList.toggle('hidden', state.muted);
+    document.getElementById('sound-on-icon').classList.toggle('hidden', !state.autoRead);
+    document.getElementById('sound-off-icon').classList.toggle('hidden', state.autoRead);
+    sb.title = state.autoRead ? 'Tự động đọc câu trả lời AI: Bật' : 'Tự động đọc câu trả lời AI: Tắt';
   };
   sb.onclick = () => {
-    state.muted = !state.muted;
-    settings.set('muted', state.muted);
+    state.autoRead = !state.autoRead;
+    settings.set('autoRead', state.autoRead);
+    if (!state.autoRead) stopSpeaking();
     updSound();
+    showToast(state.autoRead ? '🔊 Tự động đọc: Bật' : '🔇 Tự động đọc: Tắt');
   };
   updSound();
+
+  // Nút Dừng đọc
+  const stopSpeechBtn = document.getElementById('stop-speech-btn');
+  if (stopSpeechBtn) stopSpeechBtn.onclick = () => stopSpeaking();
 
   document.getElementById('regen-btn').onclick = () => emit('request-regenerate-last');
   document.getElementById('code-modal-close').onclick = () => {
@@ -219,7 +222,7 @@ function initTopButtons() {
   };
 }
 
-function initVoice() {
+function initVoiceInput() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const micBtn = document.getElementById('mic-btn');
   const inp = document.getElementById('chat-input');
@@ -273,15 +276,11 @@ function initScrollBtn() {
     };
   }
   if (chatSc) {
-    chatSc.addEventListener(
-      'scroll',
-      () => {
-        const near = isNearBottom(chatSc);
-        state.isNearBottom = near;
-        scrollBtn?.classList.toggle('show', !near);
-      },
-      { passive: true }
-    );
+    chatSc.addEventListener('scroll', () => {
+      const near = isNearBottom(chatSc);
+      state.isNearBottom = near;
+      scrollBtn?.classList.toggle('show', !near);
+    }, { passive: true });
   }
 }
 
@@ -290,13 +289,13 @@ async function boot() {
 
   state.mode = settings.get('mode', 'CHAT');
   state.tone = settings.get('tone', 'humor');
-  state.muted = settings.get('muted', true);
+  state.autoRead = settings.get('autoRead', false);
 
   applyTheme(settings.get('theme', 'DARK'));
   renderModeBar();
   initTopButtons();
   initInputArea();
-  initVoice();
+  initVoiceInput();
   initScrollBtn();
   initChat();
   initSidebar();

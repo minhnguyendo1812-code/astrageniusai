@@ -1,6 +1,5 @@
 import { state } from './state.js';
 
-// Chuẩn hóa NFC + dọn khoảng trắng/xuống dòng thừa để không làm vỡ bong bóng chat
 export function normalizeText(s) {
   return String(s ?? '')
     .normalize('NFC')
@@ -23,25 +22,18 @@ export function debounce(fn, ms = 200) {
 }
 
 export function timeThrottle(fn, ms = 120) {
-  let timer = null;
-  let latest = null;
+  let timer = null, latest = null;
   const wrapped = (...args) => {
     latest = args;
     if (timer) return;
     fn(...latest);
     timer = setTimeout(() => {
       timer = null;
-      if (latest) {
-        fn(...latest);
-        latest = null;
-      }
+      if (latest) { fn(...latest); latest = null; }
     }, ms);
   };
   wrapped.cancel = () => {
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
+    if (timer) { clearTimeout(timer); timer = null; }
     latest = null;
   };
   return wrapped;
@@ -49,11 +41,7 @@ export function timeThrottle(fn, ms = 120) {
 
 export function esc(s) {
   return normalizeText(s).replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 }
 
@@ -81,10 +69,7 @@ export function updateScrollBtn() {
   const btn = document.getElementById('scroll-bottom-btn');
   const sc = document.getElementById('chat-scroll');
   if (!btn || !sc) return;
-  if (!sc.classList.contains('visible')) {
-    btn.classList.remove('show');
-    return;
-  }
+  if (!sc.classList.contains('visible')) { btn.classList.remove('show'); return; }
   const near = isNearBottom(sc);
   state.isNearBottom = near;
   btn.classList.toggle('show', !near);
@@ -105,16 +90,10 @@ export function showToast(text) {
 }
 
 // ============================================================
-// CÔNG THỨC HÓA HỌC TỔNG QUÁT: Al2O3 -> Al₂O₃, 2H2 + O2 -> 2H₂ + O₂
+// CÔNG THỨC HÓA HỌC TỔNG QUÁT
 // ============================================================
-const SUB_DIGITS = {
-  '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
-  '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉'
-};
-
-function toSub(s) {
-  return s.replace(/\d/g, d => SUB_DIGITS[d]);
-}
+const SUB_DIGITS = { '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉' };
+function toSub(s) { return s.replace(/\d/g, d => SUB_DIGITS[d]); }
 
 const ELEMENTS = new Set([
   'H','He','Li','Be','B','C','N','O','F','Ne','Na','Mg','Al','Si','P','S','Cl','Ar','K','Ca',
@@ -126,8 +105,6 @@ const ELEMENTS = new Set([
 
 export function formatChemFormulas(text) {
   let s = normalizeText(text || '');
-
-  // Nhận diện có yếu tố hóa học hay không
   const elementNumberMatches = s.match(/[A-Z][a-z]?\d+/g) || [];
   const hasElementNumber = elementNumberMatches.some(m => {
     const sym = m.replace(/\d+/g, '');
@@ -136,22 +113,16 @@ export function formatChemFormulas(text) {
   const hasChem = /→|->|⇌|↑|↓/.test(s) || hasElementNumber;
   if (!hasChem) return s;
 
-  // Chuẩn hóa mũi tên
   s = s.replace(/->/g, '→');
-
-  // Chuyển số sau ký hiệu nguyên tố hoặc dấu ) thành chỉ số dưới
   s = s.replace(/([A-Z][a-z]?|\))(\d+)/g, (m, sym, num) => {
-    if (sym === ')' || ELEMENTS.has(sym)) {
-      return sym + toSub(num);
-    }
+    if (sym === ')' || ELEMENTS.has(sym)) return sym + toSub(num);
     return m;
   });
-
   return s;
 }
 
 // ============================================================
-// NÉN / GIẢI NÉN QUIZ PACK (Gzip + Base64)
+// NÉN / GIẢI NÉN QUIZ PACK
 // ============================================================
 export async function gzipStringToBase64(str) {
   const bytes = new TextEncoder().encode(str);
@@ -159,8 +130,7 @@ export async function gzipStringToBase64(str) {
     try {
       const cs = new CompressionStream('gzip');
       const writer = cs.writable.getWriter();
-      writer.write(bytes);
-      writer.close();
+      writer.write(bytes); writer.close();
       const buf = await new Response(cs.readable).arrayBuffer();
       const arr = new Uint8Array(buf);
       let bin = '';
@@ -176,12 +146,10 @@ export async function gunzipBase64ToStr(b64) {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-
   if (typeof DecompressionStream !== 'undefined') {
     const ds = new DecompressionStream('gzip');
     const writer = ds.writable.getWriter();
-    writer.write(bytes);
-    writer.close();
+    writer.write(bytes); writer.close();
     const buf = await new Response(ds.readable).arrayBuffer();
     return new TextDecoder().decode(buf);
   }
@@ -199,10 +167,7 @@ export function showImagePreview(dataUrl, label) {
   const lab = document.getElementById('image-source-label');
   if (img) img.src = dataUrl;
   if (lab) lab.textContent = state.selectedImageLabel;
-  if (bar) {
-    bar.classList.add('visible');
-    bar.style.display = 'flex';
-  }
+  if (bar) { bar.classList.add('visible'); bar.style.display = 'flex'; }
 }
 
 export function clearImagePreview() {
@@ -211,10 +176,7 @@ export function clearImagePreview() {
   const bar = document.getElementById('image-preview-bar');
   const img = document.getElementById('image-preview');
   const inp = document.getElementById('image-input');
-  if (bar) {
-    bar.classList.remove('visible');
-    bar.style.display = 'none';
-  }
+  if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
   if (img) img.src = '';
   if (inp) inp.value = '';
 }
@@ -241,19 +203,11 @@ export async function processImageFile(file, sourceLabel) {
   if (!file) return;
   const isImageMime = file.type && file.type.startsWith('image/');
   const isImageExt = /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name || '');
-  if (!isImageMime && !isImageExt) {
-    alert('File này không phải là ảnh.');
-    return;
-  }
-  if (file.size > 25 * 1024 * 1024) {
-    alert('Ảnh quá lớn (>25MB).');
-    return;
-  }
-
+  if (!isImageMime && !isImageExt) { alert('File này không phải là ảnh.'); return; }
+  if (file.size > 25 * 1024 * 1024) { alert('Ảnh quá lớn (>25MB).'); return; }
   try {
     const rawUrl = await fileToDataUrl(file);
     let finalUrl = rawUrl;
-
     try {
       const img = await loadImageElement(rawUrl);
       const maxDim = 1280;
@@ -268,9 +222,70 @@ export async function processImageFile(file, sourceLabel) {
       const compressed = c.toDataURL('image/jpeg', 0.86);
       if (compressed && compressed.startsWith('data:image/')) finalUrl = compressed;
     } catch {}
-
     showImagePreview(finalUrl, sourceLabel);
   } catch (err) {
     alert('Không tải được ảnh: ' + (err.message || err));
   }
+}
+
+// ============================================================
+// GIỌNG ĐỌC AI (Web Speech API)
+// ============================================================
+let currentUtterance = null;
+
+function updateStopSpeechBtn(visible) {
+  const btn = document.getElementById('stop-speech-btn');
+  if (btn) btn.classList.toggle('hidden', !visible);
+}
+
+export function cleanTextForSpeech(text) {
+  let s = normalizeText(text || '');
+  s = s.replace(/```[\s\S]*?```/g, ' đoạn mã. ');
+  s = s.replace(/`([^`]+)`/g, '$1');
+  s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  s = s.replace(/\$([^$]+)\$/g, '$1');
+  s = s.replace(/\\([a-zA-Z]+)/g, ' ');
+  s = s.replace(/[*_~#>]+/g, ' ');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+export function speakText(text, onStart, onEnd) {
+  if (!('speechSynthesis' in window)) {
+    showToast('Trình duyệt không hỗ trợ đọc văn bản');
+    return false;
+  }
+  const clean = cleanTextForSpeech(text);
+  if (!clean) return false;
+
+  try { window.speechSynthesis.cancel(); } catch {}
+
+  const u = new SpeechSynthesisUtterance(clean.slice(0, 4000));
+  try {
+    const voices = window.speechSynthesis.getVoices() || [];
+    const vi = voices.find(v => (v.lang || '').toLowerCase().startsWith('vi'));
+    if (vi) u.voice = vi;
+  } catch {}
+  u.lang = 'vi-VN';
+  u.rate = 1.05;
+  u.pitch = 1;
+
+  currentUtterance = u;
+  u.onstart = () => { updateStopSpeechBtn(true); onStart?.(); };
+  u.onend = () => { currentUtterance = null; updateStopSpeechBtn(false); onEnd?.(); };
+  u.onerror = () => { currentUtterance = null; updateStopSpeechBtn(false); onEnd?.(); };
+
+  window.speechSynthesis.speak(u);
+  return true;
+}
+
+export function stopSpeaking() {
+  if ('speechSynthesis' in window) {
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
+  currentUtterance = null;
+  updateStopSpeechBtn(false);
+}
+
+export function isSpeaking() {
+  return !!(currentUtterance && 'speechSynthesis' in window && window.speechSynthesis.speaking);
 }

@@ -13,10 +13,10 @@ export function initTour() {
     { target: () => getEl('#mode-bar'), title: 'Chọn chế độ AI', desc: 'Chuyển giữa Chat, Code, Deep, Fast, Creative, Math, Trading, Research — AI sẽ trả lời theo phong cách chuyên biệt của từng chế độ.', place: 'bottom' },
     { target: () => getEl('#btn-tools'), title: 'Công cụ tiện ích (Tools)', desc: 'Mở bảng công cụ: Quiz/Biểu mẫu, Chạy code đa ngôn ngữ, tạo Prompt, đếm từ, xử lý văn bản, quản lý Memory và đọc văn bản.', place: 'bottom' },
     { target: () => getEl('.theme-wrapper'), title: 'Đổi giao diện (Theme)', desc: 'Rê chuột hoặc bấm vào để chọn nhanh các theme: Dark, Light, Matrix, Cyberpunk, Galaxy, Pixel.', place: 'bottom' },
-    { target: () => getEl('#btn-sound'), title: 'Bật / tắt âm thanh', desc: 'Bật hoặc tắt hiệu ứng âm thanh của ứng dụng.', place: 'bottom' },
+    { target: () => getEl('#btn-sound'), title: 'Tự động đọc câu trả lời AI', desc: 'Bật/tắt giọng đọc AI cho câu trả lời. Ngoài ra mỗi tin nhắn AI cũng có nút loa riêng để đọc to hoặc dừng đọc.', place: 'bottom' },
     { target: () => getEl('#btn-guide'), title: 'Xem lại hướng dẫn', desc: 'Bất cứ lúc nào muốn xem lại hướng dẫn hoặc chạy lại tour này, hãy bấm vào nút dấu hỏi này nhé!', place: 'bottom' },
-    { target: () => getEl('#quiz-btn') || getEl('#input-box'), title: 'Tạo Quiz / Biểu mẫu', desc: 'Bấm nút này để mở bảng hỏi tương tác (như Xây dựng thế giới truyện). Sau khi xác nhận, câu trả lời được nén thành 1 gói văn bản và đưa thẳng vào khung chat.', place: 'top' },
-    { target: () => getEl('#input-box'), title: 'Khung nhập câu hỏi', desc: 'Gõ câu hỏi tại đây. Nút + để đính kèm/kéo thả ảnh, nút micro để nhập giọng nói, nút Quiz để mở biểu mẫu, nút 😎 để đổi giọng điệu AI.', place: 'top' },
+    { target: () => getEl('#quiz-btn') || getEl('#input-box'), title: 'Tạo / Mở Quiz', desc: 'Bấm nút này để mở bộ Quiz gần nhất. Nếu chưa có, bạn có thể nhờ AI tạo quiz trắc nghiệm có đáp án để tự chấm điểm và xem kết quả ngay trong chat.', place: 'top' },
+    { target: () => getEl('#input-box'), title: 'Khung nhập câu hỏi', desc: 'Gõ câu hỏi tại đây. Nút + để đính kèm/kéo thả ảnh, nút micro để nhập giọng nói, nút Quiz để mở quiz, nút 😎 để đổi giọng điệu AI.', place: 'top' },
     { target: () => getEl('#btn-send'), title: 'Gửi tin nhắn', desc: 'Bấm nút Gửi (hoặc Enter) để trò chuyện với Astra Genius. Chúc bạn có trải nghiệm tuyệt vời! 🚀', place: 'top' }
   ];
 

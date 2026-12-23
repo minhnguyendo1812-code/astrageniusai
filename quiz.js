@@ -1,4 +1,3 @@
-import { WORLDBUILDING_QUIZ } from './config.js';
 import { emit } from './state.js';
 import {
   normalizeText, formatChemFormulas, uid, showToast,
@@ -30,9 +29,7 @@ async function packQuizData(obj) {
 
 export function formatQuizReadable(data) {
   const lines = [`📋 ${data.title || 'Biểu mẫu / Quiz'}${data.submittedAt ? ' — ' + new Date(data.submittedAt).toLocaleString('vi-VN') : ''}`];
-  if (data.graded) {
-    lines.push(`🏆 Điểm: ${data.score}/${data.totalGradable} câu đúng`);
-  }
+  if (data.graded) lines.push(`🏆 Điểm: ${data.score}/${data.totalGradable} câu đúng`);
   (data.answers || []).forEach(a => {
     const val = Array.isArray(a.value) ? a.value.join(', ') : (a.value || '(bỏ trống)');
     const mark = a.isCorrect === true ? ' ✅' : a.isCorrect === false ? ' ❌' : '';
@@ -63,15 +60,12 @@ export async function unpackQuizPacksInText(text) {
   return parts.join('\n\n');
 }
 
-function norm(v) {
-  return normalizeText(v ?? '').trim().toLowerCase();
-}
+function norm(v) { return normalizeText(v ?? '').trim().toLowerCase(); }
 
 function matchSingleOption(selectedRaw, correctRaw, options = []) {
   const sel = norm(selectedRaw);
   if (!sel) return false;
 
-  // Nếu correctRaw là số (chỉ số mảng 0-based hoặc 1-based)
   if (typeof correctRaw === 'number' && Number.isFinite(correctRaw)) {
     const by0 = options[correctRaw];
     const by1 = options[correctRaw - 1];
@@ -82,7 +76,6 @@ function matchSingleOption(selectedRaw, correctRaw, options = []) {
   if (!corr) return false;
   if (sel === corr) return true;
 
-  // So khớp chữ cái A/B/C/D hoặc 1/2/3/4 với tiền tố phương án
   const letterMap = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5 };
   if (corr.length === 1 && letterMap[corr] !== undefined) {
     const idx = letterMap[corr];
@@ -95,11 +88,9 @@ function matchSingleOption(selectedRaw, correctRaw, options = []) {
     if (opt0 && norm(opt0) === sel) return true;
   }
 
-  // So khớp phần nội dung sau tiền tố A) B) ...
   const stripPrefix = s => s.replace(/^[a-d0-9]+[\)\.\:\-]\s*/i, '').trim();
   if (stripPrefix(sel) === stripPrefix(corr)) return true;
 
-  // Nếu đáp án đúng là nội dung nằm trong phương án đã chọn (tránh trường hợp nhiều phương án chứa cùng chuỗi)
   if (corr.length >= 2 && sel.includes(corr)) {
     const hits = options.filter(o => norm(o).includes(corr));
     if (hits.length === 1) return true;
@@ -110,7 +101,7 @@ function matchSingleOption(selectedRaw, correctRaw, options = []) {
 function isQuestionCorrect(q, selectedValue) {
   const rawCorrect = q.answer ?? q.correct ?? q.correctAnswer;
   const hasCorrect = rawCorrect !== undefined && rawCorrect !== null && rawCorrect !== '';
-  if (!hasCorrect) return null; // Không có đáp án để chấm
+  if (!hasCorrect) return null;
 
   const opts = Array.isArray(q.options) ? q.options : [];
   if (q.type === 'checkbox') {
@@ -126,7 +117,6 @@ function isQuestionCorrect(q, selectedValue) {
     return norm(selectedValue) === norm(rawCorrect);
   }
 
-  // radio
   return matchSingleOption(selectedValue, rawCorrect, opts);
 }
 
@@ -142,7 +132,7 @@ export function createQuizCard(quiz, options = {}) {
 
   const questions = Array.isArray(quiz.questions) ? quiz.questions : [];
 
-  questions.forEach((q) => {
+  questions.forEach(q => {
     const qWrap = document.createElement('div');
     qWrap.className = 'quiz-q';
     qWrap.dataset.qid = q.id || uid();
@@ -155,7 +145,7 @@ export function createQuizCard(quiz, options = {}) {
     if (q.type === 'radio' || q.type === 'checkbox') {
       const group = document.createElement('div');
       group.className = 'quiz-radio-group';
-      (q.options || []).forEach((opt) => {
+      (q.options || []).forEach(opt => {
         const optLabel = document.createElement('label');
         optLabel.className = 'quiz-radio-label';
 
@@ -226,7 +216,6 @@ export function createQuizCard(quiz, options = {}) {
       return;
     }
 
-    // Chấm điểm
     const gradable = answers.filter(a => a.isCorrect !== null);
     const totalGradable = gradable.length;
     const score = gradable.filter(a => a.isCorrect === true).length;
@@ -237,10 +226,7 @@ export function createQuizCard(quiz, options = {}) {
       v: 1,
       title: quiz.title || 'Quiz',
       submittedAt: new Date().toISOString(),
-      graded,
-      score,
-      totalGradable,
-      answers
+      graded, score, totalGradable, answers
     };
 
     const packText = await packQuizData(payload);
@@ -248,13 +234,9 @@ export function createQuizCard(quiz, options = {}) {
 
     const resultData = {
       title: quiz.title || 'Quiz',
-      graded,
-      score,
-      totalGradable,
+      graded, score, totalGradable,
       scoreText: graded ? `${score}/${totalGradable} câu đúng` : 'Đã ghi nhận câu trả lời',
-      answers,
-      readableText,
-      packText,
+      answers, readableText, packText,
       submittedAt: payload.submittedAt
     };
 
@@ -262,11 +244,8 @@ export function createQuizCard(quiz, options = {}) {
       document.getElementById('quiz-modal')?.classList.remove('active');
     }
 
-    if (typeof options.onConfirm === 'function') {
-      options.onConfirm(resultData);
-    } else {
-      emit('quiz-confirmed', resultData);
-    }
+    if (typeof options.onConfirm === 'function') options.onConfirm(resultData);
+    else emit('quiz-confirmed', resultData);
   };
 
   return card;
@@ -278,12 +257,8 @@ export function processQuizBlocks(el) {
     if (!pre || pre.dataset.quizDone) return;
     pre.dataset.quizDone = '1';
     let quizData;
-    try {
-      quizData = JSON.parse(normalizeText(c.textContent || ''));
-    } catch {
-      return;
-    }
-    // Lưu làm quiz gần nhất
+    try { quizData = JSON.parse(normalizeText(c.textContent || '')); }
+    catch { return; }
     saveLastQuiz(quizData);
     const card = createQuizCard(quizData);
     pre.replaceWith(card);
@@ -296,7 +271,7 @@ export function processQuizPackPreviews(el) {
   let match;
   const found = [];
   while ((match = regex.exec(el.textContent)) !== null) found.push(match);
-  found.forEach(async (m) => {
+  found.forEach(async m => {
     try {
       const data = await decodeQuizPackString(m[1], m[2].trim());
       const box = document.createElement('div');
@@ -308,7 +283,8 @@ export function processQuizPackPreviews(el) {
 }
 
 export function openQuizModal(quiz) {
-  const targetQuiz = quiz || getLastQuiz() || WORLDBUILDING_QUIZ;
+  const targetQuiz = quiz || getLastQuiz();
+
   let modal = document.getElementById('quiz-modal');
   if (!modal) {
     modal = document.createElement('div');
@@ -331,29 +307,35 @@ export function openQuizModal(quiz) {
   const body = document.getElementById('quiz-modal-body');
   body.innerHTML = '';
 
-  // Thanh chọn nhanh nếu đang mở quiz khác quiz mẫu
-  const nav = document.createElement('div');
-  nav.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;';
-  const btnCurrent = document.createElement('button');
-  btnCurrent.className = 'tool-btn tool-btn-secondary';
-  btnCurrent.style.cssText = 'width:auto;font-size:12px;padding:6px 10px;';
-  btnCurrent.textContent = '📌 Quiz gần nhất';
-  btnCurrent.onclick = () => openQuizModal(getLastQuiz() || WORLDBUILDING_QUIZ);
+  if (!targetQuiz) {
+    const empty = document.createElement('div');
+    empty.className = 'quiz-card';
+    empty.innerHTML = `
+      <div class="quiz-card-title">Chưa có Quiz nào</div>
+      <p style="font-size:13.5px;line-height:1.65;margin-bottom:14px;color:var(--text);">
+        Hãy nhờ AI tạo một quiz trắc nghiệm có đáp án để tự chấm điểm. Ví dụ gõ:<br>
+        <code style="display:inline-block;margin-top:6px;padding:4px 8px;border-radius:6px;background:var(--surface-2);">
+          Tạo quiz Hóa học 3 câu trắc nghiệm có đáp án, định dạng khối quiz
+        </code>
+      </p>
+    `;
+    const btn = document.createElement('button');
+    btn.className = 'quiz-confirm-btn';
+    btn.textContent = '🤖 Nhờ AI tạo Quiz ngay';
+    btn.onclick = () => {
+      modal.classList.remove('active');
+      const inp = document.getElementById('chat-input');
+      if (inp) {
+        inp.value = normalizeText('Hãy tạo cho mình một quiz trắc nghiệm 3–5 câu có đáp án đúng để tự chấm điểm, theo đúng định dạng khối ```quiz ... ```.');
+        inp.dispatchEvent(new Event('input'));
+        inp.focus();
+      }
+    };
+    empty.appendChild(btn);
+    body.appendChild(empty);
+  } else {
+    body.appendChild(createQuizCard(targetQuiz, { onConfirmCloseModal: true }));
+  }
 
-  const btnSample = document.createElement('button');
-  btnSample.className = 'tool-btn tool-btn-secondary';
-  btnSample.style.cssText = 'width:auto;font-size:12px;padding:6px 10px;';
-  btnSample.textContent = '📖 Quiz mẫu: Xây dựng thế giới truyện';
-  btnSample.onclick = () => openQuizModal(WORLDBUILDING_QUIZ);
-
-  nav.appendChild(btnCurrent);
-  nav.appendChild(btnSample);
-  body.appendChild(nav);
-
-  body.appendChild(createQuizCard(targetQuiz, { onConfirmCloseModal: true }));
   modal.classList.add('active');
-}
-
-export function openWorldbuildingQuizModal() {
-  openQuizModal(WORLDBUILDING_QUIZ);
 }

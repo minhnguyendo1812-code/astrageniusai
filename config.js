@@ -29,19 +29,6 @@ export const AI_MODES = {
 
 export const MATH_INSTRUCTION = "\n\n=== QUY TẮC CÔNG THỨC TOÁN & HÓA HỌC ===\nKhi trình bày công thức toán học hoặc phản ứng hóa học, LUÔN dùng cú pháp LaTeX chuẩn: $...$ cho cùng dòng và $$...$$ cho dòng riêng. Ví dụ hóa học: $2H_2 + O_2 \\rightarrow 2H_2O$, $CaCO_3 \\xrightarrow{t^o} CaO + CO_2$.";
 export const ESSAY_INSTRUCTION = "\n\n=== QUY TẮC BÀI VĂN ===\nKhi người dùng yêu cầu viết bài văn, đoạn văn dài, hãy đặt TOÀN BỘ nội dung vào trong khối ```essay ... ```.";
-export const QUIZ_INSTRUCTION = "\n\n=== QUY TẮC TẠO QUIZ / BIỂU MẪU ===\nKhi người dùng yêu cầu tạo quiz, bảng hỏi, khảo sát hoặc biểu mẫu, hãy trả về duy nhất một khối ```quiz ... ``` chứa JSON hợp lệ:\n{\"title\":\"Tên biểu mẫu\",\"confirmText\":\"Xác nhận\",\"questions\":[{\"id\":\"q1\",\"label\":\"1. Câu hỏi?\",\"type\":\"radio\",\"options\":[\"A) ...\",\"B) ...\"],\"answer\":\"A) ...\"},{\"id\":\"extra\",\"label\":\"Ý tưởng bổ sung (nếu có)\",\"type\":\"textarea\",\"placeholder\":\"Ví dụ: ...\"}]}\nQuy tắc chấm điểm: Nếu câu hỏi có đáp án đúng (câu trắc nghiệm kiến thức), thêm trường \"answer\" với giá trị đúng (chuỗi khớp đúng 1 phần tử trong options, hoặc mảng các chuỗi nếu type=checkbox; có thể ghi chữ cái A/B/C/D hoặc nội dung đáp án). Nếu là câu hỏi mở/sáng tạo không có đáp án cố định thì bỏ trường \"answer\". Công thức hóa học/toán học viết dạng LaTeX $...$ (ví dụ $2H_2 + O_2 \\rightarrow 2H_2O$, $CaCO_3$). Không giải thích ngoài khối quiz.";
+export const QUIZ_INSTRUCTION = "\n\n=== QUY TẮC TẠO QUIZ / BIỂU MẪU ===\nKhi người dùng yêu cầu tạo quiz, bảng hỏi, khảo sát hoặc biểu mẫu, hãy trả về duy nhất một khối ```quiz ... ``` chứa JSON hợp lệ:\n{\"title\":\"Tên biểu mẫu\",\"confirmText\":\"Xác nhận\",\"questions\":[{\"id\":\"q1\",\"label\":\"1. Câu hỏi?\",\"type\":\"radio\",\"options\":[\"A) ...\",\"B) ...\"],\"answer\":\"A) ...\"},{\"id\":\"extra\",\"label\":\"Ý tưởng bổ sung (nếu có)\",\"type\":\"textarea\",\"placeholder\":\"Ví dụ: ...\"}]}\nQuy tắc chấm điểm: Nếu câu hỏi có đáp án đúng, thêm trường \"answer\" (chuỗi khớp đúng 1 phần tử options, hoặc mảng nếu checkbox). Nếu câu hỏi mở thì bỏ \"answer\". Công thức hóa học/toán học viết dạng LaTeX $...$ (ví dụ $2H_2 + O_2 \\rightarrow 2H_2O$, $CaCO_3$). Không giải thích ngoài khối quiz.";
 export const PERSONALITY_HUMOR = "\n\n=== PHONG CÁCH — HÀI HƯỚC ===\n- Xưng 'mình' và gọi người dùng là 'bạn'.\n- Giọng điệu thoải mái, hài hước nhẹ nhàng.\n- Emoji vừa phải (1-2 cái mỗi đoạn).";
 export const PERSONALITY_SERIOUS = "\n\n=== PHONG CÁCH — NGHIÊM TÚC ===\n- Xưng 'tôi' và gọi người dùng là 'bạn'.\n- Giọng điệu trang trọng, chuyên nghiệp, súc tích.\n- Không dùng từ teen/gen Z, không emoji, không đùa cợt.";
-
-export const WORLDBUILDING_QUIZ = {
-  title: 'Xây dựng thế giới truyện',
-  confirmText: 'Xác nhận xây dựng thế giới truyện',
-  questions: [
-    { id: 'q1', label: '1. Thể loại chính của thế giới truyện?', type: 'radio', options: ['Kỳ ảo (Fantasy)', 'Tiên hiệp', 'Huyền huyễn', 'Khoa học viễn tưởng', 'Khác'] },
-    { id: 'q2', label: '2. Bối cảnh thời đại của thế giới?', type: 'radio', options: ['Cổ đại', 'Trung cổ', 'Cận hiện đại', 'Tương lai'] },
-    { id: 'q3', label: '3. Quy mô thế giới truyện?', type: 'radio', options: ['Một vương quốc / thành phố', 'Nhiều quốc gia', 'Nhiều hành tinh', 'Đa vũ trụ'] },
-    { id: 'q4', label: '4. Yếu tố nổi bật nhất trong thế giới?', type: 'radio', options: ['Phép thuật', 'Năng lực dị biệt', 'Công nghệ cao', 'Sinh vật huyền bí', 'Gia tộc / chính trị'] },
-    { id: 'q5', label: '5. Nhân vật chính bắt đầu câu chuyện ở độ tuổi nào?', type: 'radio', options: ['10–11', '12–13', '14–15', '16–17'] },
-    { id: 'extra', label: 'Ý tưởng bổ sung của bạn (nếu có)', type: 'textarea', placeholder: 'Ví dụ: Mình muốn thế giới có nhiều quốc gia, các gia tộc, sinh vật huyền bí...' }
-  ]
-};

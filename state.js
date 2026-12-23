@@ -1,6 +1,6 @@
 export const state = {
   chats: [], folders: [], activeChatId: null,
-  mode: 'CHAT', theme: 'DARK', muted: true, tone: 'humor',
+  mode: 'CHAT', theme: 'DARK', muted: true, autoRead: false, tone: 'humor',
   streaming: false, abortController: null,
   expandedFolders: {}, searchQuery: '',
   activeTool: 'quiz', sidebarOpen: window.innerWidth > 768,

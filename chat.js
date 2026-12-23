@@ -32,7 +32,10 @@ import {
   esc,
   scrollBottom,
   updateScrollBtn,
-  showToast
+  showToast,
+  speakText,
+  stopSpeaking,
+  isSpeaking
 } from './utils.js';
 import { ICONS } from './icons.js';
 
@@ -100,17 +103,13 @@ export function renderSuggestions() {
   const el = $('welcome-suggestions');
   if (!el) return;
   el.innerHTML = '';
-
   mode.suggestions.forEach(s => {
     const b = document.createElement('button');
     b.className = 'suggestion-btn glass';
     b.innerHTML = `<span class="suggestion-arrow">→</span>${esc(s)}`;
     b.onclick = () => {
       const inp = $('chat-input');
-      if (inp) {
-        inp.value = s;
-        inp.focus();
-      }
+      if (inp) { inp.value = s; inp.focus(); }
     };
     el.appendChild(b);
   });
@@ -131,7 +130,6 @@ export async function regenerateMessage(msgId) {
     showToast('Đang tạo câu trả lời, vui lòng chờ...');
     return;
   }
-
   const chat = getActiveChat();
   if (!chat) return;
 
@@ -140,10 +138,7 @@ export async function regenerateMessage(msgId) {
 
   let uIdx = -1;
   for (let i = idx - 1; i >= 0; i--) {
-    if (chat.messages[i].role === 'user') {
-      uIdx = i;
-      break;
-    }
+    if (chat.messages[i].role === 'user') { uIdx = i; break; }
   }
   if (uIdx < 0) return;
 
@@ -177,14 +172,7 @@ function rateMessage(msgId, type) {
     showToast('Đã bỏ đánh giá');
   } else {
     msg.feedback = type;
-
-    // Gửi ngầm cho AI để rút kinh nghiệm và lưu vào Memory
-    recordFeedbackWithAI({
-      liked: type === 'like',
-      promptText,
-      answerText
-    });
-
+    recordFeedbackWithAI({ liked: type === 'like', promptText, answerText });
     showToast(type === 'like' ? '👍 Đã ghi nhận đánh giá' : '👎 Đã ghi nhận để cải thiện');
   }
 
@@ -214,6 +202,7 @@ function renderMsgActions(actionsEl, msg) {
     return b;
   };
 
+  // Copy
   const copyBtn = mkBtn('', 'Copy câu trả lời', ICONS.copy, () => {
     navigator.clipboard.writeText(msg.content || '').then(() => {
       copyBtn.classList.add('copied');
@@ -223,11 +212,29 @@ function renderMsgActions(actionsEl, msg) {
   });
   actionsEl.appendChild(copyBtn);
 
+  // Đọc to câu trả lời bằng giọng AI
+  const speakBtn = mkBtn('speak-btn', 'Đọc to / Dừng đọc', ICONS.volume, () => {
+    if (isSpeaking()) {
+      stopSpeaking();
+      speakBtn.classList.remove('speaking');
+      return;
+    }
+    const ok = speakText(
+      msg.content || '',
+      () => speakBtn.classList.add('speaking'),
+      () => speakBtn.classList.remove('speaking')
+    );
+    if (!ok) showToast('Không có nội dung để đọc');
+  });
+  actionsEl.appendChild(speakBtn);
+
+  // Làm lại
   const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => {
     regenerateMessage(msg.id);
   });
   actionsEl.appendChild(regenBtn);
 
+  // Thích
   const likeBtn = mkBtn(
     'rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''),
     'Thích câu trả lời',
@@ -237,6 +244,7 @@ function renderMsgActions(actionsEl, msg) {
   likeBtn.dataset.rate = 'like';
   actionsEl.appendChild(likeBtn);
 
+  // Không thích
   const dislikeBtn = mkBtn(
     'rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''),
     'Không thích câu trả lời',
@@ -273,8 +281,7 @@ export function buildQuizResultCardElement(qr) {
 
   (qr.answers || []).forEach(a => {
     const row = document.createElement('div');
-    row.className =
-      'quiz-result-row' +
+    row.className = 'quiz-result-row' +
       (a.isCorrect === true ? ' is-correct' : a.isCorrect === false ? ' is-wrong' : '');
 
     const qEl = document.createElement('div');
@@ -414,10 +421,12 @@ export function appendMsgDOM(msg, anim = true) {
 export async function sendMessage(text, image = null, extra = {}) {
   if (state.streaming) return;
 
+  // Dừng đọc câu cũ nếu đang đọc
+  try { stopSpeaking(); } catch {}
+
   let chat = getActiveChat();
   if (!chat) chat = createChat();
 
-  // Dọn sạch khoảng trắng thừa để bong bóng tin nhắn gọn gàng
   const rawText = normalizeText(text).replace(/\n{3,}/g, '\n\n').trim();
   const finalText = rawText || (image ? 'Hãy mô tả và phân tích hình ảnh này.' : '');
 
@@ -438,7 +447,6 @@ export async function sendMessage(text, image = null, extra = {}) {
 
   chat.messages.push(um, am);
 
-  // Ghi nhận câu hỏi vào bộ đếm để 4–5 câu tổng hợp thành 1 Memory
   if (finalText && !extra.quizResult) {
     try { recordUserQuery(finalText); } catch {}
   }
@@ -471,7 +479,6 @@ export async function sendMessage(text, image = null, extra = {}) {
     emit('chats-changed');
   }
 
-  // ===== TỰ ĐỘNG TÌM KIẾM WEB =====
   let searchContext = '';
   if (!extra.quizResult && finalText && finalText.length > 4) {
     try {
@@ -561,6 +568,11 @@ export async function sendMessage(text, image = null, extra = {}) {
 
         if (state.isNearBottom) scrollBottom(sc);
         updateScrollBtn();
+
+        // Tự động đọc nếu người dùng bật nút loa trên thanh trên
+        if (state.autoRead && am.content) {
+          try { speakText(am.content); } catch {}
+        }
       },
       onError: (e) => {
         streamRender.cancel();
@@ -588,18 +600,12 @@ export async function sendMessage(text, image = null, extra = {}) {
 export function initChat() {
   updateSendBtn();
 
-  subscribe('request-new-chat', () => {
-    createChat();
-  });
-
-  subscribe('request-open-chat', (id) => {
-    openChat(id);
-  });
+  subscribe('request-new-chat', () => { createChat(); });
+  subscribe('request-open-chat', (id) => { openChat(id); });
 
   subscribe('request-regenerate-last', async () => {
     const c = getActiveChat();
     if (!c || state.streaming || !c.messages.length) return;
-
     const last = c.messages[c.messages.length - 1];
     if (last.role === 'assistant') {
       await regenerateMessage(last.id);

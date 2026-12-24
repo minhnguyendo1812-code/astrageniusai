@@ -1496,3 +1496,217 @@ html[data-theme="LIGHT"] .quiz-result-a {
   color: #a5b4fc;
   box-shadow: 0 0 14px -4px rgba(99, 102, 241, 0.75);
 }
+/* ===== THU GỌN TIN NHẮN CŨ (3-4 DÒNG) ===== */
+.msg-collapsed .msg-user-bubble,
+.msg-collapsed .msg-ai-content {
+  max-height: 6.4em;
+  overflow: hidden;
+  position: relative;
+}
+.msg-collapsed .msg-user-bubble::after,
+.msg-collapsed .msg-ai-content::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--bg-2, #111827));
+  pointer-events: none;
+}
+.msg-collapsed .msg-user-bubble::after {
+  background: linear-gradient(to bottom, transparent, rgba(15, 23, 42, 0.85));
+}
+.msg-collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: var(--accent);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.msg-collapse-toggle:hover {
+  background: rgba(251, 191, 36, 0.25);
+}
+
+/* ===== QUIZ MODES & GRADING ===== */
+.quiz-mode-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.quiz-mode-tab {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.quiz-mode-tab:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.quiz-mode-tab.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #0f172a;
+  border-color: transparent;
+}
+.quiz-grade-banner {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.16), rgba(251, 191, 36, 0.14));
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--accent);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.quiz-grade-banner.is-perfect {
+  border-color: rgba(34, 197, 94, 0.7);
+  color: #4ade80;
+}
+.quiz-q-status {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.quiz-q-status.ok { color: #4ade80; }
+.quiz-q-status.bad { color: #f87171; }
+.quiz-q-status .correct-ans {
+  color: var(--accent);
+  font-weight: 500;
+}
+.quiz-opt-text.is-correct-opt {
+  color: #4ade80;
+  font-weight: 700;
+}
+.quiz-opt-text.is-wrong-opt {
+  color: #f87171;
+  text-decoration: line-through;
+}
+.quiz-radio-label.is-correct-opt {
+  background: rgba(34, 197, 94, 0.12);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.quiz-radio-label.is-wrong-opt {
+  background: rgba(239, 68, 68, 0.12);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.quiz-step-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.quiz-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.quiz-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: width 0.25s ease;
+}
+.quiz-step-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+.quiz-nav-btn {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  border: 1px solid var(--border-2);
+  background: var(--surface-2);
+  color: var(--text);
+  transition: all 0.15s;
+}
+.quiz-nav-btn.primary {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #0f172a;
+  border-color: transparent;
+}
+.quiz-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ===== QUIZ GAME MODE ===== */
+.quiz-game-wrap {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #090d16;
+  border: 1px solid var(--border-2);
+}
+.quiz-game-hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(15, 23, 42, 0.95);
+  color: #e5e7eb;
+  font-size: 12px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+.quiz-game-canvas {
+  display: block;
+  width: 100%;
+  height: 260px;
+  touch-action: none;
+  cursor: pointer;
+}
+.quiz-game-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 14, 24, 0.94);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  z-index: 5;
+}
+.quiz-game-overlay.hidden {
+  display: none;
+}
+.quiz-game-msg {
+  text-align: center;
+  padding: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fbbf24;
+}

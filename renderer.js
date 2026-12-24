@@ -26,7 +26,6 @@ function applyKaTeX(el) {
   } catch {}
 }
 
-// Render cho chữ thường / quiz (hỗ trợ cả LaTeX lẫn công thức hóa học dạng chữ)
 export function renderRichText(el, text, opts = {}) {
   if (!el) return;
   const raw = normalizeText(text || '');
@@ -41,11 +40,25 @@ export function renderRichText(el, text, opts = {}) {
   }
 }
 
-// Render live khi đang stream: có KaTeX ngay lập tức, xử lý code fence chưa đóng
-export function renderMarkdownLive(text, el) {
+// Khi đang stream: ẩn khối ```quiz``` (kể cả chưa đóng) để không lộ JSON thô
+function stripQuizBlocksForStreaming(text) {
+  let s = normalizeText(text || '');
+
+  // Khối quiz đã đóng hoặc đang mở
+  s = s.replace(/```quiz[\s\S]*?(```|$)/g, '\n\n> ⏳ *Đang khởi tạo Quiz...*\n\n');
+
+  // Nếu đang gõ dở dấu ``` tạo khối thì giữ nguyên phần trước để không nháy code
+  const fences = (s.match(/```/g) || []).length;
+  if (fences % 2 === 1) s += '\n```';
+
+  return s;
+}
+
+export function renderMarkdownLive(text, el, isStreaming = true) {
   let clean = normalizeText(text || '');
-  const fences = (clean.match(/```/g) || []).length;
-  if (fences % 2 === 1) clean += '\n```';
+  if (isStreaming) {
+    clean = stripQuizBlocksForStreaming(clean);
+  }
   renderMarkdown(clean, el);
   applyKaTeX(el);
 }
@@ -79,7 +92,11 @@ export function enhanceCodeBlocks(el) {
   el.querySelectorAll('pre > code').forEach(c => {
     const pre = c.parentElement;
     if (!pre || pre.closest('.code-wrap')) return;
-    if (c.classList.contains('language-essay') || c.classList.contains('language-mermaid') || c.classList.contains('language-quiz')) return;
+    if (
+      c.classList.contains('language-essay') ||
+      c.classList.contains('language-mermaid') ||
+      c.classList.contains('language-quiz')
+    ) return;
 
     const lang = (c.className.match(/language-([\w+#-]+)/) || [])[1] || '';
     const raw = c.textContent || '';
@@ -119,7 +136,13 @@ export function enhanceCodeBlocks(el) {
     dl.className = 'code-btn';
     dl.textContent = '⬇ Tải';
     dl.onclick = () => {
-      const extMap = { html:'html', htm:'html', javascript:'js', js:'js', python:'py', py:'py', cpp:'cpp', 'c++':'cpp', c:'c', java:'java', csharp:'cs', cs:'cs', go:'go', rust:'rs', rs:'rs', php:'php', ruby:'rb', rb:'rb', css:'css', json:'json', xml:'xml', sql:'sql', bash:'sh', sh:'sh', typescript:'ts', ts:'ts', markdown:'md', md:'md' };
+      const extMap = {
+        html:'html', htm:'html', javascript:'js', js:'js', python:'py', py:'py',
+        cpp:'cpp', 'c++':'cpp', c:'c', java:'java', csharp:'cs', cs:'cs',
+        go:'go', rust:'rs', rs:'rs', php:'php', ruby:'rb', rb:'rb',
+        css:'css', json:'json', xml:'xml', sql:'sql', bash:'sh', sh:'sh',
+        typescript:'ts', ts:'ts', markdown:'md', md:'md'
+      };
       const ext = extMap[(lang || '').toLowerCase()] || 'txt';
       const blob = new Blob([c.textContent], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -154,7 +177,6 @@ export function processEssayBlocks(el) {
     b.className = 'essay-block';
     b.innerHTML = `<div class="essay-header"><div class="essay-label">📝 Bài văn</div><div class="essay-actions"><button data-a="edit">✏️ Sửa</button><button data-a="copy">📋 Copy</button><button data-a="dl">⬇ Tải</button></div></div><div class="essay-body"></div>`;
     const body = b.querySelector('.essay-body');
-    // Chia đoạn sạch sẽ, không bị pre-wrap làm giãn chữ
     const paras = txt.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
     if (paras.length) {
       paras.forEach(p => {
@@ -180,18 +202,18 @@ export function processEssayBlocks(el) {
 
 export function renderFinalAssistantContent(text, contentEl, hooks = {}) {
   contentEl.dataset.finalized = '1';
-  renderMarkdownLive(text, contentEl);
+  renderMarkdownLive(text, contentEl, false);
   finalizeRender(contentEl);
   enhanceCodeBlocks(contentEl);
   processEssayBlocks(contentEl);
-  if (hooks.processQuizBlocks) hooks.processQuizBlocks(contentEl);
+  if (hooks.processQuizBlocks) hooks.processQuizBlocks(contentEl, hooks.quizOptions || {});
   if (hooks.processQuizPackPreviews) hooks.processQuizPackPreviews(contentEl);
 }
 
 export function makeStreamRenderer(contentEl) {
   return timeThrottle((t) => {
     if (contentEl.dataset.finalized === '1') return;
-    renderMarkdownLive(t, contentEl);
+    renderMarkdownLive(t, contentEl, true);
     updateScrollBtn();
   }, 140);
 }

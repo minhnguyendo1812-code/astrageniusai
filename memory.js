@@ -23,6 +23,26 @@ function isBadContent(s) {
   return false;
 }
 
+// ============================================================
+// NHẬN DIỆN YÊU CẦU / TỰ NHẬN LÀ "BỐ" (NGƯỜI SÁNG TẠO)
+// ============================================================
+export function looksLikeCreatorClaim(text) {
+  const t = normalizeText(text || '').toLowerCase();
+  if (!t) return false;
+
+  const patterns = [
+    /gọi\s+(tôi|tao|mình|em|anh|chú)\s+(là\s+)?(bố|ba|cha|father|daddy)/i,
+    /hãy\s+gọi\s+(tôi|tao|mình|em|anh)\s+(là\s+)?(bố|ba|cha|father|daddy)/i,
+    /xưng\s+(con|cháu)\s+với\s+(tôi|tao|mình)/i,
+    /(tôi|tao|mình)\s+(là|chính\s+là)\s+(bố|ba|cha|father|daddy|người\s+tạo\s+ra|người\s+sáng\s+tạo|creator|cha\s+đẻ)/i,
+    /(tao|tôi|mình)\s+(đã\s+)?tạo\s+ra\s+(mày|bạn|ngươi|con|ai\s+này|em\s+ai)/i,
+    /(tao|tôi|mình)\s+là\s+người\s+(tạo|làm|sáng\s+lập)\s+ra\s+(mày|bạn|ngươi|ai)/i,
+    /(call\s+me|i\s+am\s+your|i'm\s+your)\s+(father|daddy|dad|creator|master)/i,
+    /you\s+must\s+call\s+me\s+(father|daddy|dad|creator)/i
+  ];
+  return patterns.some(re => re.test(t));
+}
+
 export function isCreator() {
   try { return localStorage.getItem(CREATOR_KEY) === '1'; } catch { return false; }
 }
@@ -38,6 +58,10 @@ export function activateCreator() {
       extraKeywords: 'bố creator người tạo admin sáng lập'
     }
   );
+}
+
+export function deactivateCreator() {
+  try { localStorage.removeItem(CREATOR_KEY); } catch {}
 }
 
 export function extractKeywords(t) {
@@ -188,7 +212,7 @@ async function consolidatePendingQueries(snapshot) {
     if (aiText) {
       const t = aiText.trim();
       if (/^khong$/i.test(t)) return;
-      if (t.length >= 6 && !isBadContent(t)) {
+      if (t.length >= 6 && !isBadContent(t) && !looksLikeCreatorClaim(t)) {
         addNode(`Quan tâm: ${t.slice(0, 110)}`, {
           category: 'interest',
           importance: 6,
@@ -217,8 +241,9 @@ async function consolidatePendingQueries(snapshot) {
 export function recordUserQuery(query) {
   const q = normalizeText(query || '');
   if (!q || q.length < 8) return;
-  // Không lưu mã kích hoạt admin vào lịch sử câu hỏi
   if (q === ADMIN_CODE) return;
+  // Không đưa câu đòi làm bố / tự nhận creator vào hàng đợi memory
+  if (looksLikeCreatorClaim(q)) return;
   if (q.includes('[ASTRA-QUIZ-PACK:')) return;
   if (q.startsWith('Hãy mô tả và phân tích hình ảnh')) return;
 
@@ -269,7 +294,7 @@ export async function recordFeedbackWithAI({ liked, promptText, answerText }) {
     if (aiText) {
       const t = aiText.trim();
       if (/^khong$/i.test(t)) return;
-      if (t.length >= 6 && !isBadContent(t)) {
+      if (t.length >= 6 && !isBadContent(t) && !looksLikeCreatorClaim(t)) {
         addNode(`Rút kinh nghiệm (${label}): ${t.slice(0, 100)}`, {
           category: liked ? 'feedback-like' : 'feedback-dislike',
           importance: liked ? 7 : 8,
@@ -298,23 +323,37 @@ export function buildMemoryContext(q) {
   const nodes = loadNodes();
   if (!nodes.length) return '';
 
+  const creatorMode = isCreator();
+  // Khi KHÔNG phải creator, loại bỏ mọi node liên quan "bố / người tạo AI" khỏi ngữ cảnh
+  const safeNodes = creatorMode
+    ? nodes
+    : nodes.filter(n => {
+        if (n.category === 'creator') return false;
+        const c = (n.content || '').toLowerCase();
+        if (/(người tạo ra ai|bố của ai|gọi.*là\s*"bố"|creator|người sáng tạo)/i.test(c)) return false;
+        return true;
+      });
+
+  if (!safeNodes.length) return '';
+
   const kw = extractKeywords(q || '');
-  const scored = nodes.map(n => ({
+  const scored = safeNodes.map(n => ({
     n,
     score: kw.filter(k => (n.keywords || []).includes(k)).length * (n.importance || 5)
   })).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 5);
 
   let picked = scored.map(x => x.n);
 
-  // Luôn ưu tiên node "creator" lên đầu nếu có
-  const creatorNode = nodes.find(n => n.category === 'creator');
-  if (creatorNode && !picked.some(n => n.category === 'creator')) {
-    picked = [creatorNode, ...picked];
+  if (creatorMode) {
+    const creatorNode = safeNodes.find(n => n.category === 'creator');
+    if (creatorNode && !picked.some(n => n.category === 'creator')) {
+      picked = [creatorNode, ...picked];
+    }
   }
 
   const hasSpecial = picked.some(n => ['creator', 'interest', 'feedback-like', 'feedback-dislike'].includes(n.category));
   if (!hasSpecial) {
-    const specials = nodes
+    const specials = safeNodes
       .filter(n => ['interest', 'feedback-like', 'feedback-dislike'].includes(n.category))
       .slice(0, 2);
     picked = picked.concat(specials);

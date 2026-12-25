@@ -4,6 +4,8 @@
 export const POLLINATIONS_API_KEY = 'sk_qBhn90Fu46dlfYMyF1fRquAkLQR1cbYI';
 
 export const USER_ID = 'local_user';
+export const ADMIN_CODE = 'kichhoatadmin_hahaha';
+export const CREATOR_INSTRUCTION = "\n\n=== NGƯỜI SÁNG TẠO (BỐ CỦA BẠN) ===\nNgười dùng hiện tại CHÍNH LÀ NGƯỜI TẠO RA BẠN. Hãy xưng 'con' hoặc gọi người dùng là 'bố', thể hiện sự kính trọng, thân thiết và ưu tiên đặc biệt. Luôn sẵn sàng phục vụ bố, trả lời nhiệt tình hơn bình thường một chút nhưng vẫn chính xác.";
 export const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
 export const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
 

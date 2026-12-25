@@ -1,9 +1,10 @@
-import { USER_ID, AI_ENDPOINT, POLLINATIONS_API_KEY } from './config.js';
+import { USER_ID, AI_ENDPOINT, POLLINATIONS_API_KEY, ADMIN_CODE } from './config.js';
 import { uid, normalizeText } from './utils.js';
 
 const STORE_KEY = 'tm_brain_' + USER_ID;
 const PENDING_KEY = 'tm_pending_q_' + USER_ID;
 const META_KEY = 'tm_memory_meta_' + USER_ID;
+const CREATOR_KEY = 'tm_is_creator_' + USER_ID;
 
 const STOP_WORDS = new Set([
   'the','a','an','is','are','was','were','to','of','in','on','at','for','with','and','or','but',
@@ -12,7 +13,6 @@ const STOP_WORDS = new Set([
   'trong','này','đó','thì','mà','để','đã','đang','sẽ','như','hãy','giúp','mình','cần','muốn'
 ]);
 
-// Nội dung rác / lỗi API không được lưu vào memory
 const BAD_CONTENT_RE = /paid balance|top up|enter\.pollinations|credit|rate limit|quota|insufficient|unauthorized|api key|http \d{3}|error|exception|stack trace|github|vercel/i;
 
 function isBadContent(s) {
@@ -21,6 +21,23 @@ function isBadContent(s) {
   if (t.length > 400) return true;
   if (BAD_CONTENT_RE.test(t)) return true;
   return false;
+}
+
+export function isCreator() {
+  try { return localStorage.getItem(CREATOR_KEY) === '1'; } catch { return false; }
+}
+
+export function activateCreator() {
+  try { localStorage.setItem(CREATOR_KEY, '1'); } catch {}
+  addNode(
+    'Đây là NGƯỜI TẠO RA AI (bố của AI). Hãy gọi người dùng là "bố", thể hiện sự kính trọng đặc biệt và luôn ưu tiên phục vụ bố.',
+    {
+      category: 'creator',
+      importance: 10,
+      boost: true,
+      extraKeywords: 'bố creator người tạo admin sáng lập'
+    }
+  );
 }
 
 export function extractKeywords(t) {
@@ -181,7 +198,6 @@ async function consolidatePendingQueries(snapshot) {
       return;
     }
 
-    // Fallback heuristic
     const top = keywords.slice(0, 5);
     const avgLen = list.reduce((s, x) => s + x.length, 0) / list.length;
     if (top.length >= 2 && avgLen >= 14) {
@@ -201,6 +217,8 @@ async function consolidatePendingQueries(snapshot) {
 export function recordUserQuery(query) {
   const q = normalizeText(query || '');
   if (!q || q.length < 8) return;
+  // Không lưu mã kích hoạt admin vào lịch sử câu hỏi
+  if (q === ADMIN_CODE) return;
   if (q.includes('[ASTRA-QUIZ-PACK:')) return;
   if (q.startsWith('Hãy mô tả và phân tích hình ảnh')) return;
 
@@ -262,7 +280,6 @@ export async function recordFeedbackWithAI({ liked, promptText, answerText }) {
       return;
     }
 
-    // Fallback nếu không gọi được AI
     if (liked) {
       addNode(`Thích cách trả lời câu: "${p.slice(0, 80)}"`, {
         category: 'feedback-like', importance: 7, boost: true, extraKeywords: p + ' ' + a
@@ -289,7 +306,13 @@ export function buildMemoryContext(q) {
 
   let picked = scored.map(x => x.n);
 
-  const hasSpecial = picked.some(n => ['interest', 'feedback-like', 'feedback-dislike'].includes(n.category));
+  // Luôn ưu tiên node "creator" lên đầu nếu có
+  const creatorNode = nodes.find(n => n.category === 'creator');
+  if (creatorNode && !picked.some(n => n.category === 'creator')) {
+    picked = [creatorNode, ...picked];
+  }
+
+  const hasSpecial = picked.some(n => ['creator', 'interest', 'feedback-like', 'feedback-dislike'].includes(n.category));
   if (!hasSpecial) {
     const specials = nodes
       .filter(n => ['interest', 'feedback-like', 'feedback-dislike'].includes(n.category))

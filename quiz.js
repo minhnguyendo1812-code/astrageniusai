@@ -11,6 +11,822 @@ import { renderRichText } from './renderer.js';
 
 const LAST_QUIZ_KEY = 'tm_last_quiz_v1';
 
+// ============================================================
+// 0. CSS NÂNG CẤP ĐƯỢC INJECT TỰ ĐỘNG (KHÔNG CẦN SỬA app.css)
+// ============================================================
+(function injectQuizExtraStyles() {
+  if (document.getElementById('quiz-extra-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'quiz-extra-styles';
+  style.textContent = `
+    .quiz-card {
+      position: relative;
+      border-radius: 18px;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: linear-gradient(160deg, rgba(23, 30, 48, 0.96), rgba(11, 16, 28, 0.98));
+      color: #e5e7eb;
+      padding: 18px 18px 16px;
+      font-family: 'Inter', system-ui, sans-serif;
+      box-shadow: 0 18px 45px -18px rgba(0, 0, 0, 0.8), 0 0 22px -10px rgba(251, 191, 36, 0.45);
+      overflow: hidden;
+    }
+    html[data-theme="LIGHT"] .quiz-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #d1d5db;
+      box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.25);
+    }
+    .quiz-card::before {
+      content: '';
+      position: absolute;
+      inset: -2px;
+      border-radius: 19px;
+      padding: 1px;
+      background: linear-gradient(120deg, rgba(251,191,36,0.7), rgba(244,114,182,0.55), rgba(139,92,246,0.55), rgba(251,191,36,0.7));
+      background-size: 300% 300%;
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+      animation: quizBorderShift 8s linear infinite;
+    }
+    @keyframes quizBorderShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .quiz-card-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--accent, #fbbf24);
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+    html[data-theme="LIGHT"] .quiz-card-title { color: #b45309; }
+
+    /* Mode bar */
+    .quiz-mode-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .quiz-mode-tab {
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--border-2, rgba(255,255,255,0.15));
+      background: rgba(255,255,255,0.04);
+      color: var(--text-dim, #9ca3af);
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .quiz-mode-tab:hover {
+      color: var(--accent, #fbbf24);
+      border-color: var(--accent, #fbbf24);
+      transform: translateY(-1px);
+    }
+    .quiz-mode-tab.active {
+      background: linear-gradient(135deg, var(--accent, #fbbf24), var(--accent-2, #f472b6));
+      color: #0f172a;
+      border-color: transparent;
+      box-shadow: 0 6px 18px -8px rgba(251,191,36,0.7);
+    }
+
+    /* Question block */
+    .quiz-q {
+      margin-bottom: 16px;
+      padding: 12px 13px;
+      border-radius: 13px;
+      background: rgba(255,255,255,0.035);
+      border: 1px solid rgba(255,255,255,0.09);
+      animation: quizQIn 0.3s ease both;
+    }
+    html[data-theme="LIGHT"] .quiz-q {
+      background: #f8fafc;
+      border-color: #e2e8f0;
+    }
+    @keyframes quizQIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .quiz-q-label {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      line-height: 1.55;
+    }
+    .quiz-radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    @media (min-width: 560px) {
+      .quiz-radio-group { flex-direction: row; flex-wrap: wrap; gap: 8px 14px; }
+    }
+    .quiz-radio-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.025);
+      cursor: pointer;
+      transition: all 0.15s;
+      font-size: 14px;
+      line-height: 1.45;
+      user-select: none;
+      flex: 1 1 auto;
+      min-width: 150px;
+    }
+    html[data-theme="LIGHT"] .quiz-radio-label {
+      background: #ffffff;
+      border-color: #e2e8f0;
+    }
+    .quiz-radio-label:hover {
+      border-color: var(--accent, #fbbf24);
+      background: rgba(251,191,36,0.08);
+      transform: translateY(-1px);
+    }
+    .quiz-radio-label input[type="radio"],
+    .quiz-radio-label input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid rgba(148, 163, 184, 0.75);
+      background: transparent;
+      display: inline-grid;
+      place-content: center;
+      margin: 0;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+    .quiz-radio-label input[type="checkbox"] { border-radius: 6px; }
+    .quiz-radio-label input[type="radio"]:checked,
+    .quiz-radio-label input[type="checkbox"]:checked {
+      border-color: var(--accent, #fbbf24);
+      background: var(--accent, #fbbf24);
+      box-shadow: inset 0 0 0 4px #111827;
+    }
+    html[data-theme="LIGHT"] .quiz-radio-label input[type="radio"]:checked,
+    html[data-theme="LIGHT"] .quiz-radio-label input[type="checkbox"]:checked {
+      box-shadow: inset 0 0 0 4px #ffffff;
+    }
+    .quiz-radio-label.is-correct-opt {
+      border-color: rgba(34,197,94,0.75) !important;
+      background: rgba(34,197,94,0.12) !important;
+    }
+    .quiz-radio-label.is-wrong-opt {
+      border-color: rgba(239,68,68,0.75) !important;
+      background: rgba(239,68,68,0.12) !important;
+    }
+    .quiz-opt-text.is-correct-opt {
+      color: #4ade80;
+      font-weight: 700;
+    }
+    .quiz-opt-text.is-wrong-opt {
+      color: #f87171;
+      text-decoration: line-through;
+    }
+    .quiz-textarea {
+      width: 100%;
+      min-height: 80px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-2, rgba(255,255,255,0.18));
+      background: rgba(0,0,0,0.25);
+      color: var(--text, #e5e7eb);
+      font-size: 14px;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+      margin-top: 6px;
+      font-family: inherit;
+    }
+    html[data-theme="LIGHT"] .quiz-textarea {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    .quiz-opt-hidden { display: none !important; }
+
+    /* Buttons */
+    .quiz-confirm-btn {
+      width: 100%;
+      margin-top: 14px;
+      padding: 13px 18px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent, #fbbf24), var(--accent-2, #f472b6));
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 14px;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.2s, filter 0.15s;
+      box-shadow: 0 8px 22px -8px rgba(251,191,36,0.65);
+    }
+    .quiz-confirm-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+      box-shadow: 0 12px 28px -8px rgba(251,191,36,0.85);
+    }
+    .quiz-confirm-btn:active:not(:disabled) { transform: scale(0.97); }
+    .quiz-confirm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .quiz-nav-btn {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      border: 1px solid var(--border-2, rgba(255,255,255,0.18));
+      background: rgba(255,255,255,0.06);
+      color: var(--text, #e5e7eb);
+      transition: all 0.15s;
+    }
+    .quiz-nav-btn:hover:not(:disabled) {
+      border-color: var(--accent, #fbbf24);
+      color: var(--accent, #fbbf24);
+      transform: translateY(-1px);
+    }
+    .quiz-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .quiz-nav-btn.primary {
+      background: linear-gradient(135deg, var(--accent, #fbbf24), var(--accent-2, #f472b6));
+      color: #0f172a;
+      border-color: transparent;
+    }
+    .quiz-step-nav {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .quiz-step-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      color: var(--text-dim, #9ca3af);
+      font-weight: 600;
+    }
+    .quiz-progress-bar {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .quiz-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent, #fbbf24), var(--accent-2, #f472b6), #8b5cf6);
+      background-size: 200% 100%;
+      animation: quizProgressShine 2.4s linear infinite;
+      transition: width 0.3s ease;
+    }
+    @keyframes quizProgressShine {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+
+    /* Grading */
+    .quiz-grade-banner {
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, rgba(34,197,94,0.18), rgba(251,191,36,0.14));
+      border: 1px solid rgba(251,191,36,0.45);
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--accent, #fbbf24);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .quiz-grade-banner.is-perfect {
+      border-color: rgba(34,197,94,0.75);
+      color: #4ade80;
+    }
+    .quiz-q-status {
+      margin-top: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .quiz-q-status.ok { color: #4ade80; }
+    .quiz-q-status.bad { color: #f87171; }
+    .quiz-q-status .correct-ans {
+      color: var(--accent, #fbbf24);
+      font-weight: 600;
+    }
+
+    /* Sub-mode bar for game */
+    .quiz-submode-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .quiz-submode-btn {
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-dim, #9ca3af);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .quiz-submode-btn:hover { color: var(--accent, #fbbf24); }
+    .quiz-submode-btn.active {
+      background: linear-gradient(135deg, var(--accent, #fbbf24), var(--accent-2, #f472b6));
+      color: #0f172a;
+    }
+
+    /* Boss */
+    .boss-arena {
+      position: relative;
+      border-radius: 16px;
+      padding: 14px 16px;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(239,68,68,0.22), transparent 55%),
+        radial-gradient(circle at 80% 80%, rgba(139,92,246,0.18), transparent 55%),
+        linear-gradient(160deg, rgba(15,23,42,0.95), rgba(30,41,59,0.92));
+      border: 1px solid rgba(239,68,68,0.45);
+      margin-bottom: 14px;
+      overflow: hidden;
+      box-shadow: inset 0 0 40px -16px rgba(239,68,68,0.5);
+    }
+    .boss-arena.shake { animation: bossShake 0.35s ease; }
+    @keyframes bossShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    .boss-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .boss-avatar {
+      font-size: 42px;
+      line-height: 1;
+      filter: drop-shadow(0 0 14px rgba(239,68,68,0.65));
+      animation: bossFloat 2.4s ease-in-out infinite;
+      transition: transform 0.15s;
+    }
+    .boss-avatar.hit { animation: bossHit 0.3s ease; }
+    .boss-avatar.crit-hit { animation: bossCrit 0.45s ease; }
+    @keyframes bossFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    @keyframes bossHit {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.82) rotate(-10deg); }
+      100% { transform: scale(1); }
+    }
+    @keyframes bossCrit {
+      0% { transform: scale(1); }
+      30% { transform: scale(0.7) rotate(14deg); filter: brightness(1.6); }
+      70% { transform: scale(1.15) rotate(-6deg); }
+      100% { transform: scale(1); }
+    }
+    .boss-hp-wrap { flex: 1; min-width: 170px; }
+    .boss-hp-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fca5a5;
+      margin-bottom: 5px;
+      flex-wrap: wrap;
+    }
+    .boss-hp-bar {
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.55);
+      border: 1px solid rgba(239,68,68,0.55);
+      overflow: hidden;
+      position: relative;
+    }
+    .boss-hp-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #ef4444, #f97316, #fbbf24);
+      background-size: 200% 100%;
+      animation: hpShine 2s linear infinite;
+      transition: width 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes hpShine {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    .boss-stats {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .boss-dmg-float {
+      position: absolute;
+      right: 22px;
+      top: 26px;
+      font-size: 20px;
+      font-weight: 900;
+      color: #fbbf24;
+      text-shadow: 0 0 12px rgba(251,191,36,0.9);
+      pointer-events: none;
+      animation: bossDmgFloat 1.1s ease-out forwards;
+    }
+    .boss-dmg-float.crit {
+      color: #f87171;
+      font-size: 25px;
+      text-shadow: 0 0 18px rgba(239,68,68,0.95);
+    }
+    @keyframes bossDmgFloat {
+      0% { opacity: 0; transform: translateY(12px) scale(0.8); }
+      25% { opacity: 1; transform: translateY(-4px) scale(1.15); }
+      100% { opacity: 0; transform: translateY(-46px) scale(1); }
+    }
+    .quiz-feedback-box {
+      padding: 10px 12px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: 10px;
+      animation: quizQIn 0.25s ease;
+    }
+    .quiz-feedback-box.ok { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.45); color: #4ade80; }
+    .quiz-feedback-box.bad { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.45); color: #f87171; }
+    .quiz-feedback-box.info { background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.4); color: var(--accent, #fbbf24); }
+
+    /* Bet */
+    .bet-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 14px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, rgba(251,191,36,0.16), rgba(244,114,182,0.1));
+      border: 1px solid rgba(251,191,36,0.4);
+      margin-bottom: 12px;
+      font-weight: 800;
+      font-size: 14px;
+      color: var(--accent, #fbbf24);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .bet-conf-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-dim, #9ca3af);
+      margin-bottom: 6px;
+    }
+    .bet-conf-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .bet-conf-btn {
+      flex: 1;
+      min-width: 110px;
+      padding: 9px 10px;
+      border-radius: 11px;
+      border: 1.5px solid var(--border-2, rgba(255,255,255,0.18));
+      background: rgba(255,255,255,0.04);
+      color: var(--text, #e5e7eb);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+    }
+    .bet-conf-btn small {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-dim, #9ca3af);
+      margin-top: 2px;
+    }
+    .bet-conf-btn.active {
+      border-color: var(--accent, #fbbf24);
+      background: rgba(251,191,36,0.18);
+      box-shadow: 0 0 18px -6px rgba(251,191,36,0.75);
+      color: var(--accent, #fbbf24);
+    }
+    .bet-rank-card {
+      padding: 16px;
+      border-radius: 15px;
+      background: linear-gradient(160deg, rgba(251,191,36,0.14), rgba(139,92,246,0.14));
+      border: 1px solid var(--accent, #fbbf24);
+      text-align: center;
+      margin-bottom: 12px;
+      animation: quizQIn 0.3s ease;
+    }
+    .bet-rank-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--accent, #fbbf24);
+      margin-bottom: 6px;
+    }
+    .bet-hole-item {
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.35);
+      margin-top: 6px;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    /* Roguelike */
+    .rogue-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 11px 13px;
+      border-radius: 13px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border-2, rgba(255,255,255,0.18));
+      margin-bottom: 12px;
+    }
+    .rogue-streak {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-dim, #9ca3af);
+    }
+    .rogue-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid var(--border-2, rgba(255,255,255,0.25));
+      background: transparent;
+      display: inline-block;
+      transition: all 0.25s;
+    }
+    .rogue-dot.on {
+      background: var(--accent, #fbbf24);
+      border-color: var(--accent, #fbbf24);
+      box-shadow: 0 0 12px rgba(251,191,36,0.8);
+      transform: scale(1.1);
+    }
+    .rogue-tray {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .rogue-card-btn {
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid rgba(251,191,36,0.5);
+      background: rgba(15,23,42,0.85);
+      color: var(--accent, #fbbf24);
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .rogue-card-btn:hover:not(:disabled) {
+      background: rgba(251,191,36,0.22);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px -6px rgba(251,191,36,0.7);
+    }
+    .rogue-card-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .rogue-reward-box {
+      padding: 16px;
+      border-radius: 15px;
+      background: linear-gradient(160deg, rgba(139,92,246,0.2), rgba(15,23,42,0.94));
+      border: 1px solid rgba(139,92,246,0.55);
+      text-align: center;
+      margin: 10px 0;
+      animation: quizQIn 0.3s ease;
+    }
+    .rogue-reward-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--accent, #fbbf24);
+      margin-bottom: 12px;
+    }
+    .rogue-reward-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .rogue-reward-card {
+      padding: 12px 10px;
+      border-radius: 13px;
+      background: var(--bg-2, #111827);
+      border: 1px solid var(--border-2, rgba(255,255,255,0.18));
+      cursor: pointer;
+      transition: all 0.18s;
+      text-align: left;
+    }
+    .rogue-reward-card:hover {
+      border-color: var(--accent, #fbbf24);
+      transform: translateY(-4px);
+      box-shadow: 0 10px 24px -8px rgba(251,191,36,0.6);
+    }
+    .rogue-reward-card .rc-icon { font-size: 22px; margin-bottom: 4px; }
+    .rogue-reward-card .rc-name { font-size: 13px; font-weight: 800; color: var(--text, #e5e7eb); }
+    .rogue-reward-card .rc-desc { font-size: 11.5px; color: var(--text-dim, #9ca3af); margin-top: 3px; line-height: 1.45; }
+
+    /* Launcher box in chat */
+    .quiz-launcher-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      max-width: 520px;
+      margin: 10px 0;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(251,191,36,0.14), rgba(244,114,182,0.10));
+      border: 1px solid rgba(251,191,36,0.45);
+      color: var(--text, #e5e7eb);
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.15s, box-shadow 0.2s, border-color 0.2s;
+      box-shadow: 0 6px 20px -10px rgba(0,0,0,0.6);
+    }
+    .quiz-launcher-box:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent, #fbbf24);
+      box-shadow: 0 10px 26px -10px rgba(251,191,36,0.55);
+    }
+    .quiz-launcher-box:active { transform: scale(0.985); }
+    .quiz-launcher-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent, #fbbf24), var(--accent-2, #f472b6));
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .quiz-launcher-info { flex: 1; min-width: 0; }
+    .quiz-launcher-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--accent, #fbbf24);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .quiz-launcher-meta {
+      font-size: 11.5px;
+      color: var(--text-dim, #9ca3af);
+      margin-top: 2px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .quiz-launcher-badge {
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(34,197,94,0.2);
+      border: 1px solid rgba(34,197,94,0.45);
+      color: #4ade80;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .quiz-launcher-badge.warn {
+      background: rgba(251,191,36,0.2);
+      border-color: rgba(251,191,36,0.5);
+      color: var(--accent, #fbbf24);
+    }
+    .quiz-launcher-badge.danger {
+      background: rgba(239,68,68,0.2);
+      border-color: rgba(239,68,68,0.5);
+      color: #f87171;
+    }
+    .quiz-launcher-arrow {
+      font-size: 16px;
+      color: var(--accent, #fbbf24);
+      flex-shrink: 0;
+      transition: transform 0.15s;
+    }
+    .quiz-launcher-box:hover .quiz-launcher-arrow { transform: translateX(3px); }
+
+    /* Stats row */
+    .quiz-stats-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .quiz-stat-pill {
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: var(--text-dim, #9ca3af);
+    }
+
+    /* Confetti */
+    .quiz-confetti-wrap {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 2;
+    }
+    .quiz-confetti {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      opacity: 0.9;
+      animation: quizConfettiFall linear forwards;
+    }
+    @keyframes quizConfettiFall {
+      0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(320px) rotate(540deg); opacity: 0; }
+    }
+  `;
+  document.head.appendChild(style);
+})();
+
+// ============================================================
+// 1. ÂM THANH NHẸ (WEB AUDIO, KHÔNG CẦN FILE)
+// ============================================================
+let audioCtx = null;
+function playTone(freq, duration, type = 'sine', gainVal = 0.035) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.value = gainVal;
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch {}
+}
+function sfx(kind) {
+  if (kind === 'correct') {
+    playTone(660, 0.12, 'triangle');
+    setTimeout(() => playTone(880, 0.15, 'triangle'), 90);
+  } else if (kind === 'wrong') {
+    playTone(220, 0.2, 'sawtooth', 0.025);
+  } else if (kind === 'crit') {
+    playTone(880, 0.1, 'square', 0.035);
+    setTimeout(() => playTone(1320, 0.16, 'square', 0.035), 80);
+  } else if (kind === 'win') {
+    [523, 659, 784, 1046].forEach((f, i) =>
+      setTimeout(() => playTone(f, 0.16, 'triangle'), i * 110)
+    );
+  } else if (kind === 'lose') {
+    [330, 262, 196].forEach((f, i) =>
+      setTimeout(() => playTone(f, 0.22, 'sawtooth', 0.025), i * 160)
+    );
+  }
+}
+
+// ============================================================
+// 2. LƯU / ĐỌC QUIZ GẦN NHẤT & TIẾN TRÌNH
+// ============================================================
 export function saveLastQuiz(quiz) {
   try { localStorage.setItem(LAST_QUIZ_KEY, JSON.stringify(quiz)); } catch {}
 }
@@ -25,9 +841,6 @@ export function getLastQuiz() {
   return null;
 }
 
-// ============================================================
-// MÃ HÓA / LƯU TRỮ TIẾN TRÌNH QUIZ
-// ============================================================
 function hashStr(str) {
   let h = 5381;
   for (let i = 0; i < str.length; i++) {
@@ -57,15 +870,11 @@ function loadQuizState(quiz) {
 }
 
 function saveQuizState(quiz, st) {
-  try {
-    localStorage.setItem(getQuizKey(quiz), JSON.stringify(st));
-  } catch {}
+  try { localStorage.setItem(getQuizKey(quiz), JSON.stringify(st)); } catch {}
 }
 
 function clearQuizState(quiz) {
-  try {
-    localStorage.removeItem(getQuizKey(quiz));
-  } catch {}
+  try { localStorage.removeItem(getQuizKey(quiz)); } catch {}
 }
 
 async function packQuizData(obj) {
@@ -112,7 +921,31 @@ export async function unpackQuizPacksInText(text) {
 }
 
 // ============================================================
-// CHẤM ĐIỂM CÂU HỎI
+// 3. LỌC BỎ CÂU HỎI RÁC ("Ý TƯỞNG BỔ SUNG"...)
+// ============================================================
+export function sanitizeQuizData(quiz) {
+  if (!quiz || !Array.isArray(quiz.questions)) return quiz;
+
+  const junkRe = /ý tưởng bổ sung|y tuong bo sung|ghi chú thêm|nhận xét thêm|nhận xét của bạn|ý kiến bổ sung|extra/i;
+
+  quiz.questions = quiz.questions.filter(q => {
+    if (!q) return false;
+    const lbl = normalizeText(q.label || '');
+    if (!lbl.trim()) return false;
+
+    const isTextArea = q.type === 'textarea' || q.type === 'text' || !Array.isArray(q.options) || !q.options.length;
+    const rawAns = q.answer ?? q.correct ?? q.correctAnswer;
+    const noAnswer = rawAns === undefined || rawAns === null || rawAns === '';
+
+    if (isTextArea && noAnswer && junkRe.test(lbl)) return false;
+    return true;
+  });
+
+  return quiz;
+}
+
+// ============================================================
+// 4. CHẤM ĐIỂM
 // ============================================================
 function norm(v) {
   return normalizeText(v ?? '').trim().toLowerCase();
@@ -219,24 +1052,67 @@ function gradeQuiz(quiz, answers) {
 }
 
 // ============================================================
-// KHUNG LAUNCHER TRONG CHAT (BẤM ĐỂ MỞ MODAL QUIZ)
+// 5. LAUNCHER BOX TRONG CHAT
 // ============================================================
-export function createQuizLauncherBox(quiz, onOpen) {
+function getQuizProgressSummary(quiz) {
   const total = Array.isArray(quiz?.questions) ? quiz.questions.length : 0;
-
-  // Kiểm tra xem có tiến trình đang làm dở không
   const saved = loadQuizState(quiz);
-  let inProgress = false;
-  if (saved && typeof saved === 'object') {
-    if (saved.graded) inProgress = false;
-    else if (saved.mode === 'game') {
-      if (saved.gameSubMode === 'boss') inProgress = saved.boss?.status === 'playing';
-      else if (saved.gameSubMode === 'bet') inProgress = !saved.bet?.finished;
-      else inProgress = !saved.rogue?.finished;
-    } else {
-      inProgress = Object.keys(saved.answers || {}).length > 0 || (saved.stepIdx || 0) > 0;
+  if (!saved || typeof saved !== 'object') {
+    return { text: `${total} câu hỏi · Truyền thống / Từng câu / Game`, badge: '', badgeClass: '' };
+  }
+
+  if (saved.mode === 'game') {
+    const sub = saved.gameSubMode || 'boss';
+    if (sub === 'boss') {
+      const b = saved.boss || {};
+      if (b.status === 'won') return { text: `${total} câu · Chế độ Đánh Boss`, badge: 'Đã hạ Boss', badgeClass: '' };
+      if (b.status === 'lost') return { text: `${total} câu · Chế độ Đánh Boss`, badge: 'Thua Boss', badgeClass: 'danger' };
+      const hp = b.hp ?? total * 10;
+      return { text: `${total} câu · Đánh Boss`, badge: `Boss ${hp} HP`, badgeClass: 'warn' };
+    }
+    if (sub === 'bet') {
+      const b = saved.bet || {};
+      if (b.finished) {
+        const coins = b.coins ?? 100;
+        const grade = coins > 300 ? 'S' : coins >= 200 ? 'A' : coins >= 100 ? 'B' : 'C';
+        return { text: `${total} câu · Đặt cược`, badge: `Hạng ${grade} · ${coins} xu`, badgeClass: '' };
+      }
+      return { text: `${total} câu · Đặt cược`, badge: `Đang chơi · ${b.coins ?? 100} xu`, badgeClass: 'warn' };
+    }
+    if (sub === 'roguelike') {
+      const r = saved.rogue || {};
+      if (r.finished) return { text: `${total} câu · Roguelike`, badge: `Hoàn thành · ${r.points || 0} điểm`, badgeClass: '' };
+      return { text: `${total} câu · Roguelike`, badge: `Đang chơi · ${r.points || 0} điểm`, badgeClass: 'warn' };
     }
   }
+
+  if (saved.graded && saved.gradeResult && saved.gradeResult.graded) {
+    const g = saved.gradeResult;
+    return {
+      text: `${total} câu hỏi`,
+      badge: `Đã chấm: ${g.score}/${g.totalGradable}`,
+      badgeClass: ''
+    };
+  }
+
+  const answered = Object.keys(saved.answers || {}).filter(k => {
+    const v = saved.answers[k];
+    return Array.isArray(v) ? v.length > 0 : !!v;
+  }).length;
+  if (answered > 0) {
+    return {
+      text: `${total} câu hỏi`,
+      badge: `Đang làm dở · ${answered}/${total}`,
+      badgeClass: 'warn'
+    };
+  }
+
+  return { text: `${total} câu hỏi · Truyền thống / Từng câu / Game`, badge: '', badgeClass: '' };
+}
+
+export function createQuizLauncherBox(quiz, onOpen) {
+  sanitizeQuizData(quiz);
+  const summary = getQuizProgressSummary(quiz);
 
   const box = document.createElement('button');
   box.type = 'button';
@@ -248,10 +1124,8 @@ export function createQuizLauncherBox(quiz, onOpen) {
     <div class="quiz-launcher-info">
       <div class="quiz-launcher-title">${esc(quiz?.title || 'Quiz')}</div>
       <div class="quiz-launcher-meta">
-        <span>${total} câu hỏi</span>
-        <span>·</span>
-        <span>Truyền thống / Từng câu / Game</span>
-        ${inProgress ? '<span class="quiz-launcher-badge">Đang làm dở</span>' : ''}
+        <span>${esc(summary.text)}</span>
+        ${summary.badge ? `<span class="quiz-launcher-badge ${summary.badgeClass}">${esc(summary.badge)}</span>` : ''}
       </div>
     </div>
     <div class="quiz-launcher-arrow">›</div>
@@ -266,7 +1140,7 @@ export function createQuizLauncherBox(quiz, onOpen) {
 }
 
 // ============================================================
-// CARD QUIZ ĐẦY ĐỦ (DÙNG TRONG MODAL)
+// 6. CARD QUIZ ĐẦY ĐỦ (DÙNG TRONG MODAL)
 // ============================================================
 const ROGUE_CARD_DEFS = [
   { id: 'fifty', name: 'Thẻ 50/50', icon: '✂️', desc: 'Loại bỏ 2 đáp án sai ở câu hiện tại' },
@@ -285,7 +1159,33 @@ function pickRandomRogueCards() {
   return picked;
 }
 
+function launchConfetti(card) {
+  try {
+    if (!card) return;
+    let wrap = card.querySelector('.quiz-confetti-wrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.className = 'quiz-confetti-wrap';
+      card.appendChild(wrap);
+    }
+    const colors = ['#fbbf24', '#f472b6', '#22d3ee', '#8b5cf6', '#4ade80'];
+    for (let i = 0; i < 28; i++) {
+      const c = document.createElement('div');
+      c.className = 'quiz-confetti';
+      c.style.left = Math.random() * 100 + '%';
+      c.style.top = Math.random() * 20 + '%';
+      c.style.background = colors[Math.floor(Math.random() * colors.length)];
+      c.style.animationDuration = (1.4 + Math.random() * 1.4) + 's';
+      c.style.animationDelay = (Math.random() * 0.4) + 's';
+      wrap.appendChild(c);
+      setTimeout(() => c.remove(), 3200);
+    }
+  } catch {}
+}
+
 export function createQuizCard(quiz, options = {}) {
+  sanitizeQuizData(quiz);
+
   const card = document.createElement('div');
   card.className = 'quiz-card';
   card.dataset.quizId = uid();
@@ -307,8 +1207,7 @@ export function createQuizCard(quiz, options = {}) {
       combo: 0,
       queue: questions.map((_, i) => i),
       status: 'playing',
-      lastDmg: 0,
-      lastCrit: false,
+      critCount: 0,
       feedback: ''
     },
     bet: {
@@ -317,6 +1216,9 @@ export function createQuizCard(quiz, options = {}) {
       confidence: 20,
       finished: false,
       highBetWrong: [],
+      awaitingNext: false,
+      lastDelta: 0,
+      lastCorrect: null,
       feedback: ''
     },
     rogue: {
@@ -328,6 +1230,8 @@ export function createQuizCard(quiz, options = {}) {
       eliminated: [],
       showingReward: false,
       rewardCards: [],
+      rewardDelayUntil: 0,
+      tempAnswer: null,
       finished: false,
       feedback: ''
     }
@@ -351,6 +1255,9 @@ export function createQuizCard(quiz, options = {}) {
     }
   }
 
+  // Biến cục bộ phục vụ hiệu ứng hiển thị (không lưu localStorage)
+  let bossAnim = { dmg: 0, crit: false, ts: 0 };
+
   function persist() {
     saveQuizState(quiz, state);
     if (typeof options.onStateChange === 'function') {
@@ -365,10 +1272,12 @@ export function createQuizCard(quiz, options = {}) {
     state = defaultState();
     state.mode = oldMode;
     state.gameSubMode = oldSub;
+    bossAnim = { dmg: 0, crit: false, ts: 0 };
     const oldBanner = card.querySelector('.quiz-grade-banner');
     if (oldBanner) oldBanner.remove();
     persist();
     renderCurrentMode();
+    showToast('🔄 Đã làm mới quiz');
   }
 
   function notifyGrade(result) {
@@ -379,14 +1288,13 @@ export function createQuizCard(quiz, options = {}) {
     }
   }
 
+  // Title
   const title = document.createElement('div');
   title.className = 'quiz-card-title';
   renderRichText(title, quiz.title || 'Biểu mẫu câu hỏi');
   card.appendChild(title);
 
-  const bodyEl = document.createElement('div');
-  card.appendChild(bodyEl);
-
+  // Mode bar
   const modeBar = document.createElement('div');
   modeBar.className = 'quiz-mode-bar';
   const MODES = [
@@ -409,6 +1317,12 @@ export function createQuizCard(quiz, options = {}) {
   });
   card.appendChild(modeBar);
 
+  const bodyEl = document.createElement('div');
+  card.appendChild(bodyEl);
+
+  // ------------------------------------------------------------
+  // Render câu hỏi dùng chung
+  // ------------------------------------------------------------
   function renderQuestionBlock(q, idx, opts = {}) {
     const qWrap = document.createElement('div');
     qWrap.className = 'quiz-q';
@@ -422,7 +1336,7 @@ export function createQuizCard(quiz, options = {}) {
 
     const selectedVal = opts.value;
 
-    if (q.type === 'radio' || q.type === 'checkbox' || !q.options) {
+    if (q.type === 'radio' || q.type === 'checkbox' || (Array.isArray(q.options) && q.options.length)) {
       const group = document.createElement('div');
       group.className = 'quiz-radio-group';
       const checkedOpts = Array.isArray(selectedVal)
@@ -516,10 +1430,15 @@ export function createQuizCard(quiz, options = {}) {
   }
 
   // ============================================================
-  // 1. CHẾ ĐỘ TRUYỀN THỐNG
+  // A. TRUYỀN THỐNG
   // ============================================================
   function renderTraditional() {
     bodyEl.innerHTML = '';
+
+    if (!total) {
+      bodyEl.innerHTML = '<p style="font-size:13px;color:var(--text-dim)">Bộ quiz không có câu hỏi nào.</p>';
+      return;
+    }
 
     if (state.graded && state.gradeResult) {
       const banner = document.createElement('div');
@@ -538,6 +1457,28 @@ export function createQuizCard(quiz, options = {}) {
       retryBtn.onclick = resetAll;
       banner.appendChild(retryBtn);
       bodyEl.appendChild(banner);
+      if (
+        state.gradeResult.graded &&
+        state.gradeResult.score === state.gradeResult.totalGradable
+      ) {
+        launchConfetti(card);
+        sfx('win');
+      }
+    }
+
+    const answeredCount = questions.filter((q, idx) => {
+      const v = state.answers[idx];
+      return Array.isArray(v) ? v.length > 0 : !!v;
+    }).length;
+
+    if (!state.graded) {
+      const bar = document.createElement('div');
+      bar.className = 'quiz-progress-bar';
+      const fill = document.createElement('div');
+      fill.className = 'quiz-progress-fill';
+      fill.style.width = `${Math.round((answeredCount / total) * 100)}%`;
+      bar.appendChild(fill);
+      bodyEl.appendChild(bar);
     }
 
     const list = document.createElement('div');
@@ -555,6 +1496,15 @@ export function createQuizCard(quiz, options = {}) {
             if (state.graded) return;
             state.answers[idx] = val;
             persist();
+            // Cập nhật nhanh progress bar không cần render lại toàn bộ
+            const fill = bodyEl.querySelector('.quiz-progress-fill');
+            if (fill) {
+              const answered = questions.filter((qq, i) => {
+                const v = state.answers[i];
+                return Array.isArray(v) ? v.length > 0 : !!v;
+              }).length;
+              fill.style.width = `${Math.round((answered / total) * 100)}%`;
+            }
           }
         })
       );
@@ -564,7 +1514,9 @@ export function createQuizCard(quiz, options = {}) {
     if (!state.graded) {
       const confirmBtn = document.createElement('button');
       confirmBtn.className = 'quiz-confirm-btn';
-      confirmBtn.textContent = normalizeText(quiz.confirmText || quiz.buttonText || 'Xác nhận & Chấm điểm');
+      confirmBtn.textContent = normalizeText(
+        quiz.confirmText || quiz.buttonText || 'Xác nhận & Chấm điểm'
+      );
       confirmBtn.onclick = () => {
         let missing = false;
         questions.forEach((q, idx) => {
@@ -589,7 +1541,7 @@ export function createQuizCard(quiz, options = {}) {
   }
 
   // ============================================================
-  // 2. CHẾ ĐỘ TỪNG CÂU (SLIDE)
+  // B. TỪNG CÂU (SLIDE)
   // ============================================================
   function renderStep() {
     bodyEl.innerHTML = '';
@@ -700,7 +1652,7 @@ export function createQuizCard(quiz, options = {}) {
   }
 
   // ============================================================
-  // 3. CHẾ ĐỘ GAME (3 LOẠI: BOSS / BET / ROGUELIKE)
+  // C. GAME (3 LOẠI)
   // ============================================================
   function renderGame() {
     bodyEl.innerHTML = '';
@@ -710,7 +1662,7 @@ export function createQuizCard(quiz, options = {}) {
     const SUBS = [
       { id: 'boss', label: '⚔️ Đánh Boss' },
       { id: 'bet', label: '💰 Đặt cược tự tin' },
-      { id: 'roguelike', label: '🃏 Mở khóa thẻ (Roguelike)' }
+      { id: 'roguelike', label: '🃏 Mở khóa thẻ' }
     ];
     SUBS.forEach(s => {
       const b = document.createElement('button');
@@ -730,7 +1682,9 @@ export function createQuizCard(quiz, options = {}) {
     else renderBossGame();
   }
 
-  // 3A. BOSS
+  // ------------------------------------------------------------
+  // C1. BOSS RPG
+  // ------------------------------------------------------------
   function renderBossGame() {
     const b = state.boss;
     if (!total) {
@@ -744,12 +1698,20 @@ export function createQuizCard(quiz, options = {}) {
 
     const arena = document.createElement('div');
     arena.className = 'boss-arena';
+
     const hpPct = Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100));
-    const bossFace = b.status === 'won' ? '💀' : b.hp <= b.maxHp * 0.3 ? '👺' : b.hp <= b.maxHp * 0.6 ? '👹' : '🐲';
+    const bossFace =
+      b.status === 'won'
+        ? '💀'
+        : b.hp <= b.maxHp * 0.3
+        ? '👺'
+        : b.hp <= b.maxHp * 0.6
+        ? '👹'
+        : '🐲';
 
     arena.innerHTML = `
       <div class="boss-top">
-        <div class="boss-avatar ${b.lastCrit ? 'crit-hit' : b.lastDmg ? 'hit' : ''}">${bossFace}</div>
+        <div class="boss-avatar">${bossFace}</div>
         <div class="boss-hp-wrap">
           <div class="boss-hp-label">
             <span>👑 Boss (${b.hp}/${b.maxHp} HP)</span>
@@ -766,11 +1728,18 @@ export function createQuizCard(quiz, options = {}) {
       </div>
     `;
 
-    if (b.lastDmg > 0) {
+    // Hiệu ứng damage chỉ hiển thị ngay sau hành động
+    if (bossAnim.dmg > 0 && Date.now() - bossAnim.ts < 1200) {
       const fl = document.createElement('div');
-      fl.className = 'boss-dmg-float' + (b.lastCrit ? ' crit' : '');
-      fl.textContent = b.lastCrit ? `CRIT! -${b.lastDmg} HP` : `-${b.lastDmg} HP`;
+      fl.className = 'boss-dmg-float' + (bossAnim.crit ? ' crit' : '');
+      fl.textContent = bossAnim.crit ? `CRIT! -${bossAnim.dmg} HP` : `-${bossAnim.dmg} HP`;
       arena.appendChild(fl);
+
+      const avatarEl = arena.querySelector('.boss-avatar');
+      if (avatarEl) {
+        avatarEl.classList.add(bossAnim.crit ? 'crit-hit' : 'hit');
+      }
+      if (bossAnim.crit) arena.classList.add('shake');
     }
 
     bodyEl.appendChild(arena);
@@ -778,8 +1747,10 @@ export function createQuizCard(quiz, options = {}) {
     if (b.status === 'won') {
       const box = document.createElement('div');
       box.className = 'quiz-feedback-box ok';
-      box.textContent = '🎉 Chiến thắng! Bạn đã hạ gục Boss!';
+      box.innerHTML = `🎉 <strong>Chiến thắng!</strong> Bạn đã hạ gục Boss với ${b.combo} combo · ${b.critCount} đòn chí mạng.`;
       bodyEl.appendChild(box);
+      launchConfetti(card);
+      sfx('win');
 
       const retry = document.createElement('button');
       retry.className = 'quiz-confirm-btn';
@@ -790,6 +1761,7 @@ export function createQuizCard(quiz, options = {}) {
     }
 
     if (b.status === 'lost') {
+      sfx('lose');
       const box = document.createElement('div');
       box.className = 'quiz-feedback-box bad';
       box.textContent = '💀 Bạn đã hết tim! Boss vẫn còn ' + b.hp + ' HP.';
@@ -801,7 +1773,7 @@ export function createQuizCard(quiz, options = {}) {
       const revive = document.createElement('button');
       revive.className = 'quiz-confirm-btn';
       revive.style.cssText = 'flex:1;margin-top:0;';
-      revive.textContent = '💚 Hồi sinh (Hồi 1 ❤️ & đánh tiếp)';
+      revive.textContent = '💚 Hồi sinh (1 ❤️ & đánh tiếp)';
       revive.onclick = () => {
         b.hearts = 1;
         b.status = 'playing';
@@ -833,7 +1805,13 @@ export function createQuizCard(quiz, options = {}) {
 
     if (b.feedback) {
       const fb = document.createElement('div');
-      fb.className = 'quiz-feedback-box ' + (b.feedback.startsWith('❌') ? 'bad' : b.feedback.startsWith('✅') ? 'ok' : 'info');
+      fb.className =
+        'quiz-feedback-box ' +
+        (b.feedback.startsWith('❌')
+          ? 'bad'
+          : b.feedback.startsWith('✅') || b.feedback.startsWith('⚔️')
+          ? 'ok'
+          : 'info');
       fb.textContent = b.feedback;
       bodyEl.appendChild(fb);
     }
@@ -865,8 +1843,13 @@ export function createQuizCard(quiz, options = {}) {
         const isCrit = b.combo >= 3;
         const dmg = isCrit ? 15 : 10;
         b.hp = Math.max(0, b.hp - dmg);
-        b.lastDmg = dmg;
-        b.lastCrit = isCrit;
+        if (isCrit) {
+          b.critCount = (b.critCount || 0) + 1;
+          sfx('crit');
+        } else {
+          sfx('correct');
+        }
+        bossAnim = { dmg, crit: isCrit, ts: Date.now() };
         b.feedback = isCrit
           ? `⚔️ CRIT! Combo x${b.combo} gây ${dmg} sát thương!`
           : `✅ Chính xác! Gây ${dmg} sát thương lên Boss.`;
@@ -875,18 +1858,12 @@ export function createQuizCard(quiz, options = {}) {
 
         if (b.hp <= 0 || !b.queue.length) {
           b.status = 'won';
-          const allAns = questions.map((qq, i) => ({
-            id: qq.id || `q${i}`,
-            label: qq.label || `Câu ${i + 1}`,
-            value: state.answers[i] ?? ''
-          }));
-          notifyGrade(gradeQuiz(quiz, allAns));
         }
       } else {
+        sfx('wrong');
         b.combo = 0;
         b.hearts = Math.max(0, b.hearts - 1);
-        b.lastDmg = 0;
-        b.lastCrit = false;
+        bossAnim = { dmg: 0, crit: false, ts: Date.now() };
         b.feedback = `❌ Sai rồi! Mất 1 ❤️. Câu hỏi được đẩy xuống cuối hàng đợi.`;
 
         b.queue.push(b.queue.shift());
@@ -902,7 +1879,9 @@ export function createQuizCard(quiz, options = {}) {
     bodyEl.appendChild(submitBtn);
   }
 
-  // 3B. BET
+  // ------------------------------------------------------------
+  // C2. ĐẶT CƯỢC TỰ TIN
+  // ------------------------------------------------------------
   function getBetRank(coins) {
     if (coins > 300) return { grade: 'S', title: '🏆 Hạng S — Bậc thầy tự tin!', desc: 'Bạn vừa chinh phục toàn bộ câu hỏi với số xu cực cao.' };
     if (coins >= 200) return { grade: 'A', title: '🥇 Hạng A — Rất vững vàng', desc: 'Tự tin và chính xác, chỉ cần cẩn thận hơn ở các câu khó.' };
@@ -925,10 +1904,12 @@ export function createQuizCard(quiz, options = {}) {
 
     if (b.currentIdx >= total && !b.finished) {
       b.finished = true;
+      b.awaitingNext = false;
       persist();
     }
 
     if (b.finished) {
+      sfx('win');
       const rank = getBetRank(b.coins);
       const rankCard = document.createElement('div');
       rankCard.className = 'bet-rank-card';
@@ -945,7 +1926,9 @@ export function createQuizCard(quiz, options = {}) {
         b.highBetWrong.forEach(h => {
           const item = document.createElement('div');
           item.className = 'bet-hole-item';
-          item.innerHTML = `<strong>${esc(h.label)}</strong><br>Bạn chọn: <span style="color:#f87171">${esc(h.selected || '(bỏ trống)')}</span> — Đáp án đúng: <span style="color:#4ade80;font-weight:700">${esc(h.correct)}</span>`;
+          item.innerHTML = `<strong>${esc(h.label)}</strong><br>Bạn chọn: <span style="color:#f87171">${esc(
+            h.selected || '(bỏ trống)'
+          )}</span> — Đáp án đúng: <span style="color:#4ade80;font-weight:700">${esc(h.correct)}</span>`;
           holeBox.appendChild(item);
         });
         bodyEl.appendChild(holeBox);
@@ -961,6 +1944,34 @@ export function createQuizCard(quiz, options = {}) {
 
     const qIdx = b.currentIdx;
     const q = questions[qIdx];
+
+    if (b.awaitingNext) {
+      // Đang xem kết quả câu vừa chốt
+      if (b.feedback) {
+        const fb = document.createElement('div');
+        fb.className = 'quiz-feedback-box ' + (b.lastCorrect ? 'ok' : 'bad');
+        fb.textContent = b.feedback;
+        bodyEl.appendChild(fb);
+      }
+
+      const nextBtn = document.createElement('button');
+      nextBtn.className = 'quiz-confirm-btn';
+      nextBtn.textContent =
+        b.currentIdx + 1 >= total ? '📊 Xem kết quả' : 'Câu tiếp theo →';
+      nextBtn.onclick = () => {
+        b.awaitingNext = false;
+        b.lastCorrect = null;
+        b.feedback = '';
+        b.currentIdx += 1;
+        if (b.currentIdx >= total) {
+          b.finished = true;
+        }
+        persist();
+        renderBetGame();
+      };
+      bodyEl.appendChild(nextBtn);
+      return;
+    }
 
     const confLabel = document.createElement('div');
     confLabel.className = 'bet-conf-label';
@@ -999,13 +2010,6 @@ export function createQuizCard(quiz, options = {}) {
       })
     );
 
-    if (b.feedback) {
-      const fb = document.createElement('div');
-      fb.className = 'quiz-feedback-box ' + (b.feedback.startsWith('❌') ? 'bad' : 'ok');
-      fb.textContent = b.feedback;
-      bodyEl.appendChild(fb);
-    }
-
     const submitBtn = document.createElement('button');
     submitBtn.className = 'quiz-confirm-btn';
     submitBtn.textContent = `✓ Chốt câu trả lời (Cược ${b.confidence} Xu)`;
@@ -1020,10 +2024,16 @@ export function createQuizCard(quiz, options = {}) {
       const penalty = bet === 10 ? 5 : bet;
 
       if (correct === true) {
+        sfx('correct');
         b.coins += bet;
+        b.lastDelta = bet;
+        b.lastCorrect = true;
         b.feedback = `✅ Chính xác! Bạn thắng +${bet} Xu.`;
       } else if (correct === false) {
+        sfx('wrong');
         b.coins -= penalty;
+        b.lastDelta = -penalty;
+        b.lastCorrect = false;
         b.feedback = `❌ Sai! Bạn mất -${penalty} Xu.`;
         if (bet === 40) {
           b.highBetWrong.push({
@@ -1033,29 +2043,22 @@ export function createQuizCard(quiz, options = {}) {
           });
         }
       } else {
+        b.lastDelta = 0;
+        b.lastCorrect = null;
         b.feedback = '📝 Đã ghi nhận câu trả lời.';
       }
 
       state.answers[qIdx] = currentVal;
-      b.currentIdx += 1;
-
-      if (b.currentIdx >= total) {
-        b.finished = true;
-        const allAns = questions.map((qq, i) => ({
-          id: qq.id || `q${i}`,
-          label: qq.label || `Câu ${i + 1}`,
-          value: state.answers[i] ?? ''
-        }));
-        notifyGrade(gradeQuiz(quiz, allAns));
-      }
-
+      b.awaitingNext = true;
       persist();
       renderBetGame();
     };
     bodyEl.appendChild(submitBtn);
   }
 
-  // 3C. ROGUELIKE
+  // ------------------------------------------------------------
+  // C3. ROGUELIKE
+  // ------------------------------------------------------------
   function renderRogueGame() {
     const r = state.rogue;
     bodyEl.innerHTML = '';
@@ -1078,7 +2081,7 @@ export function createQuizCard(quiz, options = {}) {
 
     const tray = document.createElement('div');
     tray.className = 'rogue-tray';
-    if (!r.inventory.length) {
+    if (!r.inventory || !r.inventory.length) {
       const empty = document.createElement('span');
       empty.style.cssText = 'font-size:11.5px;color:var(--text-dim);';
       empty.textContent = 'Khay thẻ trống (tối đa 3)';
@@ -1098,7 +2101,21 @@ export function createQuizCard(quiz, options = {}) {
     top.appendChild(tray);
     bodyEl.appendChild(top);
 
+    // Màn chờ mở khóa thẻ
     if (r.showingReward) {
+      if (Date.now() < (r.rewardDelayUntil || 0)) {
+        const waitBox = document.createElement('div');
+        waitBox.className = 'rogue-reward-box';
+        waitBox.innerHTML = `<div class="rogue-reward-title">⏳ Tạm dừng 2 giây để mở khóa thẻ nâng cấp...</div>`;
+        bodyEl.appendChild(waitBox);
+        const remain = (r.rewardDelayUntil || 0) - Date.now();
+        setTimeout(() => {
+          if (!document.body.contains(card)) return;
+          if (state.rogue.showingReward) renderRogueGame();
+        }, Math.max(200, remain + 50));
+        return;
+      }
+
       const box = document.createElement('div');
       box.className = 'rogue-reward-box';
       box.innerHTML = `<div class="rogue-reward-title">🎉 Chuỗi 3 câu đúng! Chọn 1 thẻ nâng cấp:</div>`;
@@ -1123,7 +2140,9 @@ export function createQuizCard(quiz, options = {}) {
           r.inventory.push(def.id);
           r.showingReward = false;
           r.rewardCards = [];
+          r.rewardDelayUntil = 0;
           r.feedback = `🃏 Đã thêm ${def.icon} ${def.name} vào khay thẻ!`;
+          sfx('correct');
           persist();
           renderRogueGame();
         };
@@ -1136,10 +2155,12 @@ export function createQuizCard(quiz, options = {}) {
     }
 
     if (r.finished) {
+      sfx('win');
       const done = document.createElement('div');
       done.className = 'quiz-feedback-box ok';
-      done.innerHTML = `🎉 Hoàn thành tất cả câu hỏi!<br>Tổng điểm: ⭐ ${r.points} điểm · Số thẻ còn lại: ${r.inventory.length}`;
+      done.innerHTML = `🎉 <strong>Hoàn thành tất cả câu hỏi!</strong><br>Tổng điểm: ⭐ ${r.points} điểm · Số thẻ còn lại: ${r.inventory.length}`;
       bodyEl.appendChild(done);
+      launchConfetti(card);
 
       const retry = document.createElement('button');
       retry.className = 'quiz-confirm-btn';
@@ -1169,24 +2190,38 @@ export function createQuizCard(quiz, options = {}) {
       const fb = document.createElement('div');
       fb.className =
         'quiz-feedback-box ' +
-        (r.feedback.startsWith('❌') ? 'bad' : r.feedback.startsWith('✅') ? 'ok' : 'info');
+        (r.feedback.startsWith('❌')
+          ? 'bad'
+          : r.feedback.startsWith('✅')
+          ? 'ok'
+          : 'info');
       fb.textContent = r.feedback;
       bodyEl.appendChild(fb);
     }
 
     const infoLine = document.createElement('div');
     infoLine.style.cssText = 'font-size:12px;color:var(--text-dim);margin-bottom:8px;';
-    infoLine.textContent = `Còn ${r.queue.length} câu trong hàng đợi${r.doubledNext ? ' · ✨ Câu này được Nhân đôi điểm!' : ''}`;
+    infoLine.textContent = `Còn ${r.queue.length} câu trong hàng đợi${
+      r.doubledNext ? ' · ✨ Câu này được Nhân đôi điểm!' : ''
+    }`;
     bodyEl.appendChild(infoLine);
 
-    let currentVal = '';
+    let currentVal =
+      r.tempAnswer !== null && r.tempAnswer !== undefined
+        ? r.tempAnswer
+        : q.type === 'checkbox'
+        ? []
+        : '';
 
     bodyEl.appendChild(
       renderQuestionBlock(q, qIdx, {
         scope: 'rogue_' + qIdx,
         value: currentVal,
         eliminated: r.eliminated || [],
-        onChange: val => { currentVal = val; }
+        onChange: val => {
+          currentVal = val;
+          r.tempAnswer = val;
+        }
       })
     );
 
@@ -1202,6 +2237,7 @@ export function createQuizCard(quiz, options = {}) {
       const correct = isQuestionCorrect(q, currentVal);
       state.answers[qIdx] = currentVal;
       r.eliminated = [];
+      r.tempAnswer = null;
 
       if (correct === true) {
         const pts = r.doubledNext ? 20 : 10;
@@ -1210,32 +2246,24 @@ export function createQuizCard(quiz, options = {}) {
         r.queue.shift();
         r.streak = Math.min(3, r.streak + 1);
         r.feedback = `✅ Chính xác! +${pts} điểm.`;
+        sfx('correct');
 
         if (r.streak >= 3) {
           r.streak = 0;
           r.showingReward = true;
           r.rewardCards = pickRandomRogueCards().map(c => c.id);
+          r.rewardDelayUntil = Date.now() + 2000;
           r.feedback = '⏳ Tạm dừng 2 giây để mở khóa thẻ nâng cấp...';
           persist();
           renderRogueGame();
-          setTimeout(() => {
-            if (!document.body.contains(card)) return;
-            persist();
-            renderRogueGame();
-          }, 2000);
           return;
         }
 
         if (!r.queue.length) {
           r.finished = true;
-          const allAns = questions.map((qq, i) => ({
-            id: qq.id || `q${i}`,
-            label: qq.label || `Câu ${i + 1}`,
-            value: state.answers[i] ?? ''
-          }));
-          notifyGrade(gradeQuiz(quiz, allAns));
         }
       } else {
+        sfx('wrong');
         const shieldIdx = r.inventory.indexOf('shield');
         if (shieldIdx !== -1) {
           r.inventory.splice(shieldIdx, 1);
@@ -1253,25 +2281,25 @@ export function createQuizCard(quiz, options = {}) {
     bodyEl.appendChild(submitBtn);
 
     function useRogueCard(cardIndex, cardId) {
-      const q = questions[r.queue[0]];
-      if (!q) return;
+      const qCur = questions[r.queue[0]];
+      if (!qCur) return;
 
       if (cardId === 'fifty') {
-        if (!q.options || q.options.length < 3) {
+        if (!qCur.options || qCur.options.length < 3) {
           showToast('Câu này không đủ đáp án để dùng 50/50');
           return;
         }
         const wrongIndices = [];
-        q.options.forEach((opt, idx) => {
-          const isCorr = isQuestionCorrect(q, normalizeText(opt)) === true;
-          const hasAns = (q.answer ?? q.correct ?? q.correctAnswer) !== undefined;
+        qCur.options.forEach((opt, idx) => {
+          const isCorr = isQuestionCorrect(qCur, normalizeText(opt)) === true;
+          const hasAns = (qCur.answer ?? qCur.correct ?? qCur.correctAnswer) !== undefined;
           if (hasAns && isCorr === false) wrongIndices.push(idx);
         });
         let toRemove = wrongIndices.slice(0, 2);
         if (toRemove.length < 2) {
-          for (let i = q.options.length - 1; i >= 0 && toRemove.length < 2; i--) {
+          for (let i = qCur.options.length - 1; i >= 0 && toRemove.length < 2; i--) {
             if (!toRemove.includes(i)) {
-              const isCorr = isQuestionCorrect(q, normalizeText(q.options[i])) === true;
+              const isCorr = isQuestionCorrect(qCur, normalizeText(qCur.options[i])) === true;
               if (!isCorr) toRemove.push(i);
             }
           }
@@ -1279,6 +2307,7 @@ export function createQuizCard(quiz, options = {}) {
         r.inventory.splice(cardIndex, 1);
         r.eliminated = toRemove;
         r.feedback = '✂️ Đã dùng Thẻ 50/50: loại bỏ 2 đáp án sai!';
+        sfx('correct');
         persist();
         renderRogueGame();
         return;
@@ -1292,6 +2321,7 @@ export function createQuizCard(quiz, options = {}) {
         r.inventory.splice(cardIndex, 1);
         r.doubledNext = true;
         r.feedback = '✨ Đã kích hoạt Thẻ Nhân đôi: câu này nếu đúng được +20 điểm!';
+        sfx('correct');
         persist();
         renderRogueGame();
         return;
@@ -1300,7 +2330,10 @@ export function createQuizCard(quiz, options = {}) {
       if (cardId === 'skip') {
         r.inventory.splice(cardIndex, 1);
         r.queue.push(r.queue.shift());
+        r.tempAnswer = null;
+        r.eliminated = [];
         r.feedback = '⏭️ Đã dùng Thẻ Bỏ qua: đẩy câu hiện tại xuống cuối hàng đợi (không phạt).';
+        sfx('correct');
         persist();
         renderRogueGame();
         return;
@@ -1324,7 +2357,7 @@ export function createQuizCard(quiz, options = {}) {
 }
 
 // ============================================================
-// THAY KHỐI ```quiz``` TRONG CHAT BẰNG KHUNG LAUNCHER GỌN
+// 7. THAY KHỐI ```quiz``` TRONG CHAT BẰNG LAUNCHER BOX
 // ============================================================
 export function processQuizBlocks(el, options = {}) {
   el.querySelectorAll('code.language-quiz').forEach(c => {
@@ -1337,6 +2370,8 @@ export function processQuizBlocks(el, options = {}) {
     } catch {
       return;
     }
+    sanitizeQuizData(quizData);
+    if (!quizData.questions || !quizData.questions.length) return;
     saveLastQuiz(quizData);
     const launcher = createQuizLauncherBox(quizData, q => openQuizModal(q));
     pre.replaceWith(launcher);
@@ -1360,6 +2395,9 @@ export function processQuizPackPreviews(el) {
   });
 }
 
+// ============================================================
+// 8. MỞ MODAL QUIZ
+// ============================================================
 export function openQuizModal(quiz) {
   const targetQuiz = quiz || getLastQuiz();
 
@@ -1407,7 +2445,7 @@ export function openQuizModal(quiz) {
       const inp = document.getElementById('chat-input');
       if (inp) {
         inp.value = normalizeText(
-          'Hãy tạo cho mình một quiz trắc nghiệm 3–5 câu có đáp án đúng để tự chấm điểm, theo đúng định dạng khối ```quiz ... ```.'
+          'Hãy tạo cho mình một quiz trắc nghiệm 3–5 câu có đáp án đúng để tự chấm điểm (chỉ gồm câu hỏi trắc nghiệm, không thêm ô ý tưởng bổ sung), theo đúng định dạng khối ```quiz ... ```.'
         );
         inp.dispatchEvent(new Event('input'));
         inp.focus();
@@ -1416,6 +2454,7 @@ export function openQuizModal(quiz) {
     empty.appendChild(btn);
     body.appendChild(empty);
   } else {
+    sanitizeQuizData(targetQuiz);
     body.appendChild(createQuizCard(targetQuiz, { onConfirmCloseModal: true }));
   }
 

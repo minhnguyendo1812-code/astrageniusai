@@ -219,7 +219,54 @@ function gradeQuiz(quiz, answers) {
 }
 
 // ============================================================
-// TẠO THẺ QUIZ CARD (CÓ LƯU TIẾN TRÌNH & 3 CHẾ ĐỘ GAME MỚI)
+// KHUNG LAUNCHER TRONG CHAT (BẤM ĐỂ MỞ MODAL QUIZ)
+// ============================================================
+export function createQuizLauncherBox(quiz, onOpen) {
+  const total = Array.isArray(quiz?.questions) ? quiz.questions.length : 0;
+
+  // Kiểm tra xem có tiến trình đang làm dở không
+  const saved = loadQuizState(quiz);
+  let inProgress = false;
+  if (saved && typeof saved === 'object') {
+    if (saved.graded) inProgress = false;
+    else if (saved.mode === 'game') {
+      if (saved.gameSubMode === 'boss') inProgress = saved.boss?.status === 'playing';
+      else if (saved.gameSubMode === 'bet') inProgress = !saved.bet?.finished;
+      else inProgress = !saved.rogue?.finished;
+    } else {
+      inProgress = Object.keys(saved.answers || {}).length > 0 || (saved.stepIdx || 0) > 0;
+    }
+  }
+
+  const box = document.createElement('button');
+  box.type = 'button';
+  box.className = 'quiz-launcher-box';
+  box.title = 'Bấm để mở Quiz';
+
+  box.innerHTML = `
+    <div class="quiz-launcher-icon">📝</div>
+    <div class="quiz-launcher-info">
+      <div class="quiz-launcher-title">${esc(quiz?.title || 'Quiz')}</div>
+      <div class="quiz-launcher-meta">
+        <span>${total} câu hỏi</span>
+        <span>·</span>
+        <span>Truyền thống / Từng câu / Game</span>
+        ${inProgress ? '<span class="quiz-launcher-badge">Đang làm dở</span>' : ''}
+      </div>
+    </div>
+    <div class="quiz-launcher-arrow">›</div>
+  `;
+
+  box.onclick = () => {
+    if (typeof onOpen === 'function') onOpen(quiz);
+    else openQuizModal(quiz);
+  };
+
+  return box;
+}
+
+// ============================================================
+// CARD QUIZ ĐẦY ĐỦ (DÙNG TRONG MODAL)
 // ============================================================
 const ROGUE_CARD_DEFS = [
   { id: 'fifty', name: 'Thẻ 50/50', icon: '✂️', desc: 'Loại bỏ 2 đáp án sai ở câu hiện tại' },
@@ -246,27 +293,24 @@ export function createQuizCard(quiz, options = {}) {
   const questions = Array.isArray(quiz.questions) ? quiz.questions : [];
   const total = questions.length;
 
-  // Trạng thái mặc định
   const defaultState = () => ({
-    mode: options.initialMode || 'traditional', // traditional | step | game
-    gameSubMode: 'boss', // boss | bet | roguelike
+    mode: options.initialMode || 'traditional',
+    gameSubMode: 'boss',
     stepIdx: 0,
     answers: {},
     graded: false,
     gradeResult: null,
-    // Boss
     boss: {
       maxHp: total * 10,
       hp: total * 10,
       hearts: 3,
       combo: 0,
       queue: questions.map((_, i) => i),
-      status: 'playing', // playing | won | lost
+      status: 'playing',
       lastDmg: 0,
       lastCrit: false,
       feedback: ''
     },
-    // Bet
     bet: {
       coins: 100,
       currentIdx: 0,
@@ -275,14 +319,13 @@ export function createQuizCard(quiz, options = {}) {
       highBetWrong: [],
       feedback: ''
     },
-    // Roguelike
     rogue: {
       streak: 0,
       points: 0,
       inventory: [],
       queue: questions.map((_, i) => i),
       doubledNext: false,
-      eliminated: [], // option indices removed by 50/50 in current question
+      eliminated: [],
       showingReward: false,
       rewardCards: [],
       finished: false,
@@ -300,7 +343,6 @@ export function createQuizCard(quiz, options = {}) {
       bet: { ...state.bet, ...(saved.bet || {}) },
       rogue: { ...state.rogue, ...(saved.rogue || {}) }
     };
-    // Nếu câu hỏi đã đổi cấu trúc thì đảm bảo queue hợp lệ
     if (!Array.isArray(state.boss.queue) || !state.boss.queue.length) {
       state.boss.queue = questions.map((_, i) => i);
     }
@@ -337,7 +379,6 @@ export function createQuizCard(quiz, options = {}) {
     }
   }
 
-  // DOM chính
   const title = document.createElement('div');
   title.className = 'quiz-card-title';
   renderRichText(title, quiz.title || 'Biểu mẫu câu hỏi');
@@ -346,7 +387,6 @@ export function createQuizCard(quiz, options = {}) {
   const bodyEl = document.createElement('div');
   card.appendChild(bodyEl);
 
-  // Thanh chọn chế độ chính
   const modeBar = document.createElement('div');
   modeBar.className = 'quiz-mode-bar';
   const MODES = [
@@ -369,7 +409,6 @@ export function createQuizCard(quiz, options = {}) {
   });
   card.appendChild(modeBar);
 
-  // Render câu hỏi dùng chung (có hỗ trợ ẩn đáp án 50/50, hiển thị kết quả)
   function renderQuestionBlock(q, idx, opts = {}) {
     const qWrap = document.createElement('div');
     qWrap.className = 'quiz-q';
@@ -691,25 +730,20 @@ export function createQuizCard(quiz, options = {}) {
     else renderBossGame();
   }
 
-  // ------------------------------------------------------------
-  // 3A. ĐÁNH BOSS RPG
-  // ------------------------------------------------------------
+  // 3A. BOSS
   function renderBossGame() {
     const b = state.boss;
-
     if (!total) {
       bodyEl.innerHTML = '<p style="font-size:13px;color:var(--text-dim)">Chưa có câu hỏi nào.</p>';
       return;
     }
 
-    // Đồng bộ nếu queue rỗng mà chưa thắng
     if ((!Array.isArray(b.queue) || !b.queue.length) && b.status === 'playing') {
       b.status = b.hp <= 0 ? 'won' : 'lost';
     }
 
     const arena = document.createElement('div');
     arena.className = 'boss-arena';
-
     const hpPct = Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100));
     const bossFace = b.status === 'won' ? '💀' : b.hp <= b.maxHp * 0.3 ? '👺' : b.hp <= b.maxHp * 0.6 ? '👹' : '🐲';
 
@@ -788,7 +822,6 @@ export function createQuizCard(quiz, options = {}) {
       return;
     }
 
-    // Đang chơi -> câu hiện tại ở đầu hàng đợi
     const qIdx = b.queue[0];
     const q = questions[qIdx];
     if (!q) {
@@ -807,12 +840,13 @@ export function createQuizCard(quiz, options = {}) {
 
     let currentVal = q.type === 'checkbox' ? [] : '';
 
-    const qEl = renderQuestionBlock(q, qIdx, {
-      scope: 'boss_' + qIdx,
-      value: currentVal,
-      onChange: val => { currentVal = val; }
-    });
-    bodyEl.appendChild(qEl);
+    bodyEl.appendChild(
+      renderQuestionBlock(q, qIdx, {
+        scope: 'boss_' + qIdx,
+        value: currentVal,
+        onChange: val => { currentVal = val; }
+      })
+    );
 
     const submitBtn = document.createElement('button');
     submitBtn.className = 'quiz-confirm-btn';
@@ -837,7 +871,6 @@ export function createQuizCard(quiz, options = {}) {
           ? `⚔️ CRIT! Combo x${b.combo} gây ${dmg} sát thương!`
           : `✅ Chính xác! Gây ${dmg} sát thương lên Boss.`;
 
-        // Loại câu vừa trả lời đúng khỏi đầu hàng đợi
         b.queue.shift();
 
         if (b.hp <= 0 || !b.queue.length) {
@@ -856,7 +889,6 @@ export function createQuizCard(quiz, options = {}) {
         b.lastCrit = false;
         b.feedback = `❌ Sai rồi! Mất 1 ❤️. Câu hỏi được đẩy xuống cuối hàng đợi.`;
 
-        // Đẩy câu sai xuống cuối hàng đợi
         b.queue.push(b.queue.shift());
 
         if (b.hearts <= 0) {
@@ -870,9 +902,7 @@ export function createQuizCard(quiz, options = {}) {
     bodyEl.appendChild(submitBtn);
   }
 
-  // ------------------------------------------------------------
-  // 3B. ĐẶT CƯỢC TỰ TIN (CONFIDENCE BET)
-  // ------------------------------------------------------------
+  // 3B. BET
   function getBetRank(coins) {
     if (coins > 300) return { grade: 'S', title: '🏆 Hạng S — Bậc thầy tự tin!', desc: 'Bạn vừa chinh phục toàn bộ câu hỏi với số xu cực cao.' };
     if (coins >= 200) return { grade: 'A', title: '🥇 Hạng A — Rất vững vàng', desc: 'Tự tin và chính xác, chỉ cần cẩn thận hơn ở các câu khó.' };
@@ -883,7 +913,6 @@ export function createQuizCard(quiz, options = {}) {
   function renderBetGame() {
     const b = state.bet;
     bodyEl.innerHTML = '';
-
     if (!total) return;
 
     const top = document.createElement('div');
@@ -933,7 +962,6 @@ export function createQuizCard(quiz, options = {}) {
     const qIdx = b.currentIdx;
     const q = questions[qIdx];
 
-    // Chọn mức tự tin
     const confLabel = document.createElement('div');
     confLabel.className = 'bet-conf-label';
     confLabel.textContent = 'Chọn mức độ tự tin của bạn trước khi trả lời:';
@@ -963,12 +991,13 @@ export function createQuizCard(quiz, options = {}) {
 
     let currentVal = '';
 
-    const qEl = renderQuestionBlock(q, qIdx, {
-      scope: 'bet_' + qIdx,
-      value: currentVal,
-      onChange: val => { currentVal = val; }
-    });
-    bodyEl.appendChild(qEl);
+    bodyEl.appendChild(
+      renderQuestionBlock(q, qIdx, {
+        scope: 'bet_' + qIdx,
+        value: currentVal,
+        onChange: val => { currentVal = val; }
+      })
+    );
 
     if (b.feedback) {
       const fb = document.createElement('div');
@@ -1026,16 +1055,12 @@ export function createQuizCard(quiz, options = {}) {
     bodyEl.appendChild(submitBtn);
   }
 
-  // ------------------------------------------------------------
-  // 3C. MỞ KHÓA THẺ NÂNG CẤP (ROGUELIKE MINI)
-  // ------------------------------------------------------------
+  // 3C. ROGUELIKE
   function renderRogueGame() {
     const r = state.rogue;
     bodyEl.innerHTML = '';
-
     if (!total) return;
 
-    // Thanh trạng thái: chuỗi + điểm + khay thẻ
     const top = document.createElement('div');
     top.className = 'rogue-top-bar';
 
@@ -1073,7 +1098,6 @@ export function createQuizCard(quiz, options = {}) {
     top.appendChild(tray);
     bodyEl.appendChild(top);
 
-    // Màn hình chọn phần thưởng thẻ sau 2 giây
     if (r.showingReward) {
       const box = document.createElement('div');
       box.className = 'rogue-reward-box';
@@ -1093,7 +1117,7 @@ export function createQuizCard(quiz, options = {}) {
         `;
         cBtn.onclick = () => {
           if (r.inventory.length >= 3) {
-            r.inventory.shift(); // Thay thế thẻ cũ nhất
+            r.inventory.shift();
             showToast('Khay đầy (3 thẻ) — đã thay thế thẻ cũ nhất');
           }
           r.inventory.push(def.id);
@@ -1157,13 +1181,14 @@ export function createQuizCard(quiz, options = {}) {
 
     let currentVal = '';
 
-    const qEl = renderQuestionBlock(q, qIdx, {
-      scope: 'rogue_' + qIdx,
-      value: currentVal,
-      eliminated: r.eliminated || [],
-      onChange: val => { currentVal = val; }
-    });
-    bodyEl.appendChild(qEl);
+    bodyEl.appendChild(
+      renderQuestionBlock(q, qIdx, {
+        scope: 'rogue_' + qIdx,
+        value: currentVal,
+        eliminated: r.eliminated || [],
+        onChange: val => { currentVal = val; }
+      })
+    );
 
     const submitBtn = document.createElement('button');
     submitBtn.className = 'quiz-confirm-btn';
@@ -1211,7 +1236,6 @@ export function createQuizCard(quiz, options = {}) {
           notifyGrade(gradeQuiz(quiz, allAns));
         }
       } else {
-        // Kiểm tra có Lá chắn trong khay không
         const shieldIdx = r.inventory.indexOf('shield');
         if (shieldIdx !== -1) {
           r.inventory.splice(shieldIdx, 1);
@@ -1237,14 +1261,12 @@ export function createQuizCard(quiz, options = {}) {
           showToast('Câu này không đủ đáp án để dùng 50/50');
           return;
         }
-        // Tìm 2 đáp án sai để ẩn
         const wrongIndices = [];
         q.options.forEach((opt, idx) => {
           const isCorr = isQuestionCorrect(q, normalizeText(opt)) === true;
           const hasAns = (q.answer ?? q.correct ?? q.correctAnswer) !== undefined;
           if (hasAns && isCorr === false) wrongIndices.push(idx);
         });
-        // Nếu không xác định được thì lấy ngẫu nhiên 2 vị trí không phải đáp án đúng
         let toRemove = wrongIndices.slice(0, 2);
         if (toRemove.length < 2) {
           for (let i = q.options.length - 1; i >= 0 && toRemove.length < 2; i--) {
@@ -1301,6 +1323,9 @@ export function createQuizCard(quiz, options = {}) {
   return card;
 }
 
+// ============================================================
+// THAY KHỐI ```quiz``` TRONG CHAT BẰNG KHUNG LAUNCHER GỌN
+// ============================================================
 export function processQuizBlocks(el, options = {}) {
   el.querySelectorAll('code.language-quiz').forEach(c => {
     const pre = c.closest('pre');
@@ -1313,8 +1338,8 @@ export function processQuizBlocks(el, options = {}) {
       return;
     }
     saveLastQuiz(quizData);
-    const card = createQuizCard(quizData, options);
-    pre.replaceWith(card);
+    const launcher = createQuizLauncherBox(quizData, q => openQuizModal(q));
+    pre.replaceWith(launcher);
   });
 }
 

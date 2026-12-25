@@ -2082,3 +2082,38 @@ html[data-theme="LIGHT"] .quiz-result-a {
 .quiz-launcher-box:hover .quiz-launcher-arrow {
   transform: translateX(3px);
 }
+/* ===== LUÔN HIỆN NÚT SỬA TÊN & XÓA CHAT (KHÔNG CẦN HOVER) ===== */
+.sb-item-actions {
+  display: flex !important;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.85;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.sb-item:hover .sb-item-actions {
+  opacity: 1;
+  transform: scale(1.03);
+}
+.sb-item-actions .sb-icon-btn {
+  padding: 5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sb-item-actions .sb-icon-btn:hover {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.5);
+  transform: translateY(-1px);
+}
+.sb-item-actions .sb-icon-btn.danger {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.sb-item-actions .sb-icon-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.6);
+}

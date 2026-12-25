@@ -1,6 +1,11 @@
 import {
-  normalizeText, formatChemFormulas, uid, showToast,
-  gzipStringToBase64, gunzipBase64ToStr
+  normalizeText,
+  formatChemFormulas,
+  uid,
+  showToast,
+  gzipStringToBase64,
+  gunzipBase64ToStr,
+  esc
 } from './utils.js';
 import { renderRichText } from './renderer.js';
 
@@ -20,6 +25,49 @@ export function getLastQuiz() {
   return null;
 }
 
+// ============================================================
+// MÃ HÓA / LƯU TRỮ TIẾN TRÌNH QUIZ
+// ============================================================
+function hashStr(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) {
+    h = ((h << 5) + h) ^ str.charCodeAt(i);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function getQuizKey(quiz) {
+  const sig =
+    (quiz?.title || '') +
+    '|' +
+    (quiz?.questions || [])
+      .map(q => (q.label || '') + ':' + (q.options || []).join(','))
+      .join('||');
+  return 'tm_quiz_state_' + hashStr(sig);
+}
+
+function loadQuizState(quiz) {
+  try {
+    const raw = localStorage.getItem(getQuizKey(quiz));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function saveQuizState(quiz, st) {
+  try {
+    localStorage.setItem(getQuizKey(quiz), JSON.stringify(st));
+  } catch {}
+}
+
+function clearQuizState(quiz) {
+  try {
+    localStorage.removeItem(getQuizKey(quiz));
+  } catch {}
+}
+
 async function packQuizData(obj) {
   const json = JSON.stringify(obj);
   const { mode, data } = await gzipStringToBase64(json);
@@ -27,7 +75,11 @@ async function packQuizData(obj) {
 }
 
 export function formatQuizReadable(data) {
-  const lines = [`📋 ${data.title || 'Biểu mẫu / Quiz'}${data.submittedAt ? ' — ' + new Date(data.submittedAt).toLocaleString('vi-VN') : ''}`];
+  const lines = [
+    `📋 ${data.title || 'Biểu mẫu / Quiz'}${
+      data.submittedAt ? ' — ' + new Date(data.submittedAt).toLocaleString('vi-VN') : ''
+    }`
+  ];
   if (data.graded) lines.push(`🏆 Điểm: ${data.score}/${data.totalGradable} câu đúng`);
   (data.answers || []).forEach(a => {
     const val = Array.isArray(a.value) ? a.value.join(', ') : (a.value || '(bỏ trống)');
@@ -59,7 +111,12 @@ export async function unpackQuizPacksInText(text) {
   return parts.join('\n\n');
 }
 
-function norm(v) { return normalizeText(v ?? '').trim().toLowerCase(); }
+// ============================================================
+// CHẤM ĐIỂM CÂU HỎI
+// ============================================================
+function norm(v) {
+  return normalizeText(v ?? '').trim().toLowerCase();
+}
 
 function matchSingleOption(selectedRaw, correctRaw, options = []) {
   const sel = norm(selectedRaw);
@@ -119,11 +176,6 @@ function isQuestionCorrect(q, selectedValue) {
   return matchSingleOption(selectedValue, rawCorrect, opts);
 }
 
-function isQuestionGradable(q) {
-  const rawCorrect = q.answer ?? q.correct ?? q.correctAnswer;
-  return rawCorrect !== undefined && rawCorrect !== null && rawCorrect !== '';
-}
-
 function getCorrectAnswerDisplay(q) {
   const raw = q.answer ?? q.correct ?? q.correctAnswer;
   if (raw === undefined || raw === null || raw === '') return '';
@@ -167,95 +219,158 @@ function gradeQuiz(quiz, answers) {
 }
 
 // ============================================================
-// QUIZ CARD VỚI 3 CHẾ ĐỘ: TRUYỀN THỐNG / TỪNG CÂU / GAME
+// TẠO THẺ QUIZ CARD (CÓ LƯU TIẾN TRÌNH & 3 CHẾ ĐỘ GAME MỚI)
 // ============================================================
+const ROGUE_CARD_DEFS = [
+  { id: 'fifty', name: 'Thẻ 50/50', icon: '✂️', desc: 'Loại bỏ 2 đáp án sai ở câu hiện tại' },
+  { id: 'shield', name: 'Lá chắn', icon: '🛡️', desc: 'Chặn 1 lần trả lời sai (không mất chuỗi)' },
+  { id: 'double', name: 'Thẻ Nhân đôi', icon: '✨', desc: 'Nhân đôi điểm ở câu tiếp theo' },
+  { id: 'skip', name: 'Thẻ Bỏ qua', icon: '⏭️', desc: 'Đẩy câu hiện tại xuống cuối hàng đợi (không phạt)' }
+];
+
+function pickRandomRogueCards() {
+  const pool = [...ROGUE_CARD_DEFS];
+  const picked = [];
+  while (picked.length < 3 && pool.length) {
+    const i = Math.floor(Math.random() * pool.length);
+    picked.push(pool.splice(i, 1)[0]);
+  }
+  return picked;
+}
+
 export function createQuizCard(quiz, options = {}) {
   const card = document.createElement('div');
   card.className = 'quiz-card';
   card.dataset.quizId = uid();
 
   const questions = Array.isArray(quiz.questions) ? quiz.questions : [];
-  const state = {
+  const total = questions.length;
+
+  // Trạng thái mặc định
+  const defaultState = () => ({
     mode: options.initialMode || 'traditional', // traditional | step | game
+    gameSubMode: 'boss', // boss | bet | roguelike
     stepIdx: 0,
     answers: {},
     graded: false,
     gradeResult: null,
-    gameRaf: null,
-    gameActive: false,
-    gameTypeIdx: 0,
-    gameScore: 0,
-    gameLives: 3,
-    gameQIdx: 0,
-    gameOver: false
-  };
+    // Boss
+    boss: {
+      maxHp: total * 10,
+      hp: total * 10,
+      hearts: 3,
+      combo: 0,
+      queue: questions.map((_, i) => i),
+      status: 'playing', // playing | won | lost
+      lastDmg: 0,
+      lastCrit: false,
+      feedback: ''
+    },
+    // Bet
+    bet: {
+      coins: 100,
+      currentIdx: 0,
+      confidence: 20,
+      finished: false,
+      highBetWrong: [],
+      feedback: ''
+    },
+    // Roguelike
+    rogue: {
+      streak: 0,
+      points: 0,
+      inventory: [],
+      queue: questions.map((_, i) => i),
+      doubledNext: false,
+      eliminated: [], // option indices removed by 50/50 in current question
+      showingReward: false,
+      rewardCards: [],
+      finished: false,
+      feedback: ''
+    }
+  });
 
-  const bodyEl = document.createElement('div');
-  card.appendChild(bodyEl);
-
-  // ---- HÀM CHẤM ĐIỂM & HIỂN THỊ TRỰC TIẾP TRONG CARD (KHÔNG GỬI AI) ----
-  function collectAnswersFromDOM(scope) {
-    const list = [];
-    scope.querySelectorAll('.quiz-q').forEach((qw, idx) => {
-      const q = questions[idx] || {};
-      const qid = q.id || qw.dataset.qid || `q${idx}`;
-      const type = q.type || (qw.querySelector('textarea') ? 'textarea' : 'radio');
-      let value = '';
-
-      if (type === 'radio') {
-        const checked = qw.querySelector('input[type="radio"]:checked');
-        value = checked ? (checked.dataset.raw || checked.value) : '';
-      } else if (type === 'checkbox') {
-        value = Array.from(qw.querySelectorAll('input[type="checkbox"]:checked'))
-          .map(i => i.dataset.raw || i.value);
-      } else {
-        const ta = qw.querySelector('textarea, input[type="text"]');
-        value = ta ? normalizeText(ta.value.trim()) : '';
-      }
-
-      const labelText = q.label || qw.querySelector('.quiz-q-label')?.textContent || qid;
-      list.push({ id: qid, label: labelText, value });
-    });
-    return list;
+  let state = defaultState();
+  const saved = loadQuizState(quiz);
+  if (saved && typeof saved === 'object') {
+    state = {
+      ...state,
+      ...saved,
+      boss: { ...state.boss, ...(saved.boss || {}) },
+      bet: { ...state.bet, ...(saved.bet || {}) },
+      rogue: { ...state.rogue, ...(saved.rogue || {}) }
+    };
+    // Nếu câu hỏi đã đổi cấu trúc thì đảm bảo queue hợp lệ
+    if (!Array.isArray(state.boss.queue) || !state.boss.queue.length) {
+      state.boss.queue = questions.map((_, i) => i);
+    }
+    if (!Array.isArray(state.rogue.queue) || !state.rogue.queue.length) {
+      state.rogue.queue = questions.map((_, i) => i);
+    }
   }
 
-  function applyGradingToCard(result) {
-    state.graded = true;
-    state.gradeResult = result;
+  function persist() {
+    saveQuizState(quiz, state);
+    if (typeof options.onStateChange === 'function') {
+      try { options.onStateChange(state); } catch {}
+    }
+  }
 
-    // Banner điểm
+  function resetAll() {
+    clearQuizState(quiz);
+    const oldMode = state.mode;
+    const oldSub = state.gameSubMode;
+    state = defaultState();
+    state.mode = oldMode;
+    state.gameSubMode = oldSub;
     const oldBanner = card.querySelector('.quiz-grade-banner');
     if (oldBanner) oldBanner.remove();
+    persist();
+    renderCurrentMode();
+  }
 
-    const banner = document.createElement('div');
-    banner.className = 'quiz-grade-banner' + (result.graded && result.score === result.totalGradable ? ' is-perfect' : '');
-    banner.innerHTML = result.graded
-      ? `<span>🏆 Kết quả: ${result.score}/${result.totalGradable} câu đúng</span>`
-      : `<span>📝 Đã ghi nhận câu trả lời</span>`;
-    const retryBtn = document.createElement('button');
-    retryBtn.className = 'quiz-nav-btn';
-    retryBtn.style.cssText = 'width:auto;padding:6px 12px;font-size:12px;';
-    retryBtn.textContent = '🔄 Làm lại';
-    retryBtn.onclick = () => {
-      state.graded = false;
-      state.gradeResult = null;
-      state.answers = {};
-      state.stepIdx = 0;
-      state.gameScore = 0;
-      state.gameLives = 3;
-      state.gameQIdx = 0;
-      state.gameOver = false;
-      renderCurrentMode();
-    };
-    banner.appendChild(retryBtn);
-    card.insertBefore(banner, bodyEl);
-
-    if (options.onGrade) {
+  function notifyGrade(result) {
+    state.graded = true;
+    state.gradeResult = result;
+    if (typeof options.onGrade === 'function') {
       try { options.onGrade(result); } catch {}
     }
   }
 
-  function renderQuestionDOM(q, idx, opts = {}) {
+  // DOM chính
+  const title = document.createElement('div');
+  title.className = 'quiz-card-title';
+  renderRichText(title, quiz.title || 'Biểu mẫu câu hỏi');
+  card.appendChild(title);
+
+  const bodyEl = document.createElement('div');
+  card.appendChild(bodyEl);
+
+  // Thanh chọn chế độ chính
+  const modeBar = document.createElement('div');
+  modeBar.className = 'quiz-mode-bar';
+  const MODES = [
+    { id: 'traditional', label: '📋 Truyền thống' },
+    { id: 'step', label: '🎞️ Từng câu' },
+    { id: 'game', label: '🎮 Game' }
+  ];
+  MODES.forEach(m => {
+    const b = document.createElement('button');
+    b.className = 'quiz-mode-tab' + (state.mode === m.id ? ' active' : '');
+    b.textContent = m.label;
+    b.onclick = () => {
+      state.mode = m.id;
+      persist();
+      modeBar.querySelectorAll('.quiz-mode-tab').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      renderCurrentMode();
+    };
+    modeBar.appendChild(b);
+  });
+  card.appendChild(modeBar);
+
+  // Render câu hỏi dùng chung (có hỗ trợ ẩn đáp án 50/50, hiển thị kết quả)
+  function renderQuestionBlock(q, idx, opts = {}) {
     const qWrap = document.createElement('div');
     qWrap.className = 'quiz-q';
     qWrap.dataset.qid = q.id || `q${idx}`;
@@ -266,47 +381,51 @@ export function createQuizCard(quiz, options = {}) {
     renderRichText(label, q.label || `Câu ${idx + 1}`);
     qWrap.appendChild(label);
 
-    const currentVal = state.answers[idx];
+    const selectedVal = opts.value;
 
-    if (q.type === 'radio' || q.type === 'checkbox') {
+    if (q.type === 'radio' || q.type === 'checkbox' || !q.options) {
       const group = document.createElement('div');
       group.className = 'quiz-radio-group';
-      const checkedOpts = Array.isArray(currentVal) ? currentVal : (currentVal ? [currentVal] : []);
+      const checkedOpts = Array.isArray(selectedVal)
+        ? selectedVal
+        : selectedVal
+        ? [selectedVal]
+        : [];
 
-      (q.options || []).forEach(opt => {
+      (q.options || []).forEach((opt, optIdx) => {
         const optNorm = normalizeText(opt);
         const optLabel = document.createElement('label');
         optLabel.className = 'quiz-radio-label';
+        if (opts.eliminated && opts.eliminated.includes(optIdx)) {
+          optLabel.classList.add('quiz-opt-hidden');
+        }
 
         const input = document.createElement('input');
-        input.type = q.type === 'radio' ? 'radio' : 'checkbox';
-        input.name = (q.id || `q${idx}`) + '_' + opts.scopeId;
+        input.type = q.type === 'checkbox' ? 'checkbox' : 'radio';
+        input.name = `qz_${idx}_${opts.scope || 's'}`;
         input.value = optNorm;
         input.dataset.raw = optNorm;
         if (checkedOpts.includes(optNorm)) input.checked = true;
         if (opts.disabled) input.disabled = true;
 
-        input.onchange = () => {
-          if (q.type === 'radio') {
-            state.answers[idx] = optNorm;
-          } else {
-            const arr = Array.isArray(state.answers[idx]) ? [...state.answers[idx]] : [];
-            if (input.checked) { if (!arr.includes(optNorm)) arr.push(optNorm); }
-            else state.answers[idx] = arr.filter(x => x !== optNorm);
-            state.answers[idx] = arr.filter(x => {
-              const el = group.querySelector(`input[value="${CSS.escape(x)}"]`);
-              return el ? el.checked : arr.includes(x);
-            });
-          }
-        };
+        if (opts.onChange) {
+          input.onchange = () => {
+            if (q.type === 'checkbox') {
+              const arr = Array.from(group.querySelectorAll('input[type="checkbox"]:checked'))
+                .map(i => i.dataset.raw);
+              opts.onChange(arr);
+            } else {
+              opts.onChange(optNorm);
+            }
+          };
+        }
 
         const span = document.createElement('span');
         span.className = 'quiz-opt-text';
         renderRichText(span, opt);
 
         if (opts.showResult && opts.gradedAnswer) {
-          const qObj = questions[idx];
-          const isThisOptCorrect = isQuestionCorrect(qObj, optNorm) === true;
+          const isThisOptCorrect = isQuestionCorrect(q, optNorm) === true;
           const isSelected = checkedOpts.includes(optNorm);
           if (isThisOptCorrect) {
             span.classList.add('is-correct-opt');
@@ -321,14 +440,17 @@ export function createQuizCard(quiz, options = {}) {
         optLabel.appendChild(span);
         group.appendChild(optLabel);
       });
+
       qWrap.appendChild(group);
     } else {
       const ta = document.createElement('textarea');
       ta.className = 'quiz-textarea';
       ta.placeholder = normalizeText(formatChemFormulas(q.placeholder || 'Nhập câu trả lời...'));
-      ta.value = normalizeText(currentVal || '');
+      ta.value = normalizeText(selectedVal || '');
       if (opts.disabled) ta.disabled = true;
-      ta.oninput = () => { state.answers[idx] = normalizeText(ta.value); };
+      if (opts.onChange) {
+        ta.oninput = () => opts.onChange(normalizeText(ta.value));
+      }
       qWrap.appendChild(ta);
     }
 
@@ -341,7 +463,9 @@ export function createQuizCard(quiz, options = {}) {
       } else if (g.isCorrect === false) {
         status.className = 'quiz-q-status bad';
         const correctDisp = getCorrectAnswerDisplay(q);
-        status.innerHTML = `<span>❌ Chưa đúng</span> <span class="correct-ans">Đáp án đúng: ${normalizeText(formatChemFormulas(correctDisp))}</span>`;
+        status.innerHTML = `<span>❌ Chưa đúng</span> <span class="correct-ans">Đáp án đúng: ${esc(
+          formatChemFormulas(correctDisp)
+        )}</span>`;
       } else {
         status.className = 'quiz-q-status';
         status.textContent = '📝 Đã ghi nhận câu trả lời';
@@ -352,21 +476,49 @@ export function createQuizCard(quiz, options = {}) {
     return qWrap;
   }
 
-  // ---- CHẾ ĐỘ 1: TRUYỀN THỐNG ----
+  // ============================================================
+  // 1. CHẾ ĐỘ TRUYỀN THỐNG
+  // ============================================================
   function renderTraditional() {
     bodyEl.innerHTML = '';
+
+    if (state.graded && state.gradeResult) {
+      const banner = document.createElement('div');
+      banner.className =
+        'quiz-grade-banner' +
+        (state.gradeResult.graded && state.gradeResult.score === state.gradeResult.totalGradable
+          ? ' is-perfect'
+          : '');
+      banner.innerHTML = state.gradeResult.graded
+        ? `<span>🏆 Kết quả: ${state.gradeResult.score}/${state.gradeResult.totalGradable} câu đúng</span>`
+        : `<span>📝 Đã ghi nhận câu trả lời</span>`;
+      const retryBtn = document.createElement('button');
+      retryBtn.className = 'quiz-nav-btn';
+      retryBtn.style.cssText = 'width:auto;padding:6px 12px;font-size:12px;';
+      retryBtn.textContent = '🔄 Làm lại';
+      retryBtn.onclick = resetAll;
+      banner.appendChild(retryBtn);
+      bodyEl.appendChild(banner);
+    }
 
     const list = document.createElement('div');
     list.className = 'quiz-traditional-list';
 
     questions.forEach((q, idx) => {
-      const qEl = renderQuestionDOM(q, idx, {
-        scopeId: 'trad',
-        disabled: state.graded,
-        showResult: state.graded,
-        gradedAnswer: state.gradeResult?.answers?.[idx]
-      });
-      list.appendChild(qEl);
+      list.appendChild(
+        renderQuestionBlock(q, idx, {
+          scope: 'trad',
+          value: state.answers[idx] ?? (q.type === 'checkbox' ? [] : ''),
+          disabled: state.graded,
+          showResult: state.graded,
+          gradedAnswer: state.gradeResult?.answers?.[idx],
+          onChange: val => {
+            if (state.graded) return;
+            state.answers[idx] = val;
+            persist();
+          }
+        })
+      );
     });
     bodyEl.appendChild(list);
 
@@ -375,11 +527,11 @@ export function createQuizCard(quiz, options = {}) {
       confirmBtn.className = 'quiz-confirm-btn';
       confirmBtn.textContent = normalizeText(quiz.confirmText || quiz.buttonText || 'Xác nhận & Chấm điểm');
       confirmBtn.onclick = () => {
-        let missingRadio = false;
+        let missing = false;
         questions.forEach((q, idx) => {
-          if (q.type === 'radio' && !state.answers[idx]) missingRadio = true;
+          if ((q.type === 'radio' || !q.type) && !state.answers[idx]) missing = true;
         });
-        if (missingRadio) {
+        if (missing) {
           showToast('Vui lòng chọn đủ các câu hỏi trước khi chấm điểm!');
           return;
         }
@@ -389,25 +541,42 @@ export function createQuizCard(quiz, options = {}) {
           value: state.answers[idx] ?? ''
         }));
         const result = gradeQuiz(quiz, rawAnswers);
-        applyGradingToCard(result);
+        notifyGrade(result);
+        persist();
         renderTraditional();
       };
       bodyEl.appendChild(confirmBtn);
     }
   }
 
-  // ---- CHẾ ĐỘ 2: TỪNG CÂU (SLIDE) ----
+  // ============================================================
+  // 2. CHẾ ĐỘ TỪNG CÂU (SLIDE)
+  // ============================================================
   function renderStep() {
     bodyEl.innerHTML = '';
-    const total = questions.length;
     if (!total) return;
 
-    const idx = Math.min(Math.max(state.stepIdx, 0), total - 1);
+    const idx = Math.min(Math.max(state.stepIdx || 0, 0), total - 1);
     state.stepIdx = idx;
+
+    if (state.graded && state.gradeResult) {
+      const banner = document.createElement('div');
+      banner.className = 'quiz-grade-banner';
+      banner.innerHTML = `<span>🏆 Kết quả: ${state.gradeResult.score}/${state.gradeResult.totalGradable} câu đúng</span>`;
+      const retryBtn = document.createElement('button');
+      retryBtn.className = 'quiz-nav-btn';
+      retryBtn.style.cssText = 'width:auto;padding:6px 12px;font-size:12px;';
+      retryBtn.textContent = '🔄 Làm lại';
+      retryBtn.onclick = resetAll;
+      banner.appendChild(retryBtn);
+      bodyEl.appendChild(banner);
+    }
 
     const header = document.createElement('div');
     header.className = 'quiz-step-header';
-    header.innerHTML = `<span>Câu ${idx + 1} / ${total}</span><span>${state.graded ? 'Đã chấm điểm' : 'Chế độ từng câu'}</span>`;
+    header.innerHTML = `<span>Câu ${idx + 1} / ${total}</span><span>${
+      state.graded ? 'Đã chấm điểm' : 'Chế độ từng câu'
+    }</span>`;
     bodyEl.appendChild(header);
 
     const bar = document.createElement('div');
@@ -419,13 +588,20 @@ export function createQuizCard(quiz, options = {}) {
     bodyEl.appendChild(bar);
 
     const q = questions[idx];
-    const qEl = renderQuestionDOM(q, idx, {
-      scopeId: 'step_' + idx,
-      disabled: state.graded,
-      showResult: state.graded,
-      gradedAnswer: state.gradeResult?.answers?.[idx]
-    });
-    bodyEl.appendChild(qEl);
+    bodyEl.appendChild(
+      renderQuestionBlock(q, idx, {
+        scope: 'step_' + idx,
+        value: state.answers[idx] ?? (q.type === 'checkbox' ? [] : ''),
+        disabled: state.graded,
+        showResult: state.graded,
+        gradedAnswer: state.gradeResult?.answers?.[idx],
+        onChange: val => {
+          if (state.graded) return;
+          state.answers[idx] = val;
+          persist();
+        }
+      })
+    );
 
     const nav = document.createElement('div');
     nav.className = 'quiz-step-nav';
@@ -434,26 +610,34 @@ export function createQuizCard(quiz, options = {}) {
     prevBtn.className = 'quiz-nav-btn';
     prevBtn.textContent = '← Trước';
     prevBtn.disabled = idx === 0;
-    prevBtn.onclick = () => { state.stepIdx--; renderStep(); };
+    prevBtn.onclick = () => {
+      state.stepIdx = idx - 1;
+      persist();
+      renderStep();
+    };
 
     const nextBtn = document.createElement('button');
     nextBtn.className = 'quiz-nav-btn primary';
 
     if (idx < total - 1) {
       nextBtn.textContent = 'Tiếp →';
-      nextBtn.onclick = () => { state.stepIdx++; renderStep(); };
+      nextBtn.onclick = () => {
+        state.stepIdx = idx + 1;
+        persist();
+        renderStep();
+      };
     } else {
       nextBtn.textContent = state.graded ? 'Xem lại từ đầu' : '✓ Hoàn thành & Chấm điểm';
       nextBtn.onclick = () => {
         if (state.graded) {
           state.stepIdx = 0;
+          persist();
           renderStep();
           return;
         }
-        // Kiểm tra các câu radio
         let missing = false;
         questions.forEach((qq, i) => {
-          if (qq.type === 'radio' && !state.answers[i]) missing = true;
+          if ((qq.type === 'radio' || !qq.type) && !state.answers[i]) missing = true;
         });
         if (missing) {
           showToast('Còn câu chưa chọn đáp án!');
@@ -465,7 +649,8 @@ export function createQuizCard(quiz, options = {}) {
           value: state.answers[i] ?? ''
         }));
         const result = gradeQuiz(quiz, rawAnswers);
-        applyGradingToCard(result);
+        notifyGrade(result);
+        persist();
         renderStep();
       };
     }
@@ -475,449 +660,642 @@ export function createQuizCard(quiz, options = {}) {
     bodyEl.appendChild(nav);
   }
 
-  // ---- CHẾ ĐỘ 3: GAME ----
-  function stopGameLoop() {
-    state.gameActive = false;
-    if (state.gameRaf) {
-      cancelAnimationFrame(state.gameRaf);
-      state.gameRaf = null;
-    }
-  }
-
+  // ============================================================
+  // 3. CHẾ ĐỘ GAME (3 LOẠI: BOSS / BET / ROGUELIKE)
+  // ============================================================
   function renderGame() {
-    stopGameLoop();
     bodyEl.innerHTML = '';
 
-    const GAME_TYPES = [
-      { id: 'catch', name: '🌟 Thu thập sao' },
-      { id: 'dodge', name: '🚀 Né chướng ngại' },
-      { id: 'target', name: '🎯 Bắn mục tiêu' }
+    const subBar = document.createElement('div');
+    subBar.className = 'quiz-submode-bar';
+    const SUBS = [
+      { id: 'boss', label: '⚔️ Đánh Boss' },
+      { id: 'bet', label: '💰 Đặt cược tự tin' },
+      { id: 'roguelike', label: '🃏 Mở khóa thẻ (Roguelike)' }
     ];
-
-    const currentType = GAME_TYPES[state.gameTypeIdx % GAME_TYPES.length];
-
-    const wrap = document.createElement('div');
-    wrap.className = 'quiz-game-wrap';
-
-    const hud = document.createElement('div');
-    hud.className = 'quiz-game-hud';
-    hud.innerHTML = `
-      <span id="qg-type">${currentType.name}</span>
-      <span id="qg-progress">Câu ${Math.min(state.gameQIdx + 1, questions.length)}/${questions.length}</span>
-      <span id="qg-score">Điểm: ${state.gameScore}</span>
-      <span id="qg-lives">${'❤️'.repeat(Math.max(0, state.gameLives))}${'🖤'.repeat(Math.max(0, 3 - state.gameLives))}</span>
-    `;
-    wrap.appendChild(hud);
-
-    const canvas = document.createElement('canvas');
-    canvas.className = 'quiz-game-canvas';
-    wrap.appendChild(canvas);
-
-    const overlay = document.createElement('div');
-    overlay.className = 'quiz-game-overlay hidden';
-    wrap.appendChild(overlay);
-
-    bodyEl.appendChild(wrap);
-
-    // Nếu đã làm xong hết hoặc game over
-    if (state.gameQIdx >= questions.length || state.gameOver) {
-      const msg = document.createElement('div');
-      msg.className = 'quiz-game-msg';
-      const res = state.gradeResult;
-      msg.innerHTML = `🎉 Hoàn thành trò chơi!<br>Điểm game: ${state.gameScore}<br>` +
-        (res?.graded ? `🏆 Đúng ${res.score}/${res.totalGradable} câu hỏi` : '');
-      overlay.innerHTML = '';
-      overlay.appendChild(msg);
-      const again = document.createElement('button');
-      again.className = 'quiz-confirm-btn';
-      again.textContent = '🔄 Chơi lại';
-      again.onclick = () => {
-        state.gameScore = 0;
-        state.gameLives = 3;
-        state.gameQIdx = 0;
-        state.gameOver = false;
-        state.graded = false;
-        state.gradeResult = null;
-        state.answers = {};
-        const oldBanner = card.querySelector('.quiz-grade-banner');
-        if (oldBanner) oldBanner.remove();
+    SUBS.forEach(s => {
+      const b = document.createElement('button');
+      b.className = 'quiz-submode-btn' + (state.gameSubMode === s.id ? ' active' : '');
+      b.textContent = s.label;
+      b.onclick = () => {
+        state.gameSubMode = s.id;
+        persist();
         renderGame();
       };
-      overlay.appendChild(again);
-      overlay.classList.remove('hidden');
+      subBar.appendChild(b);
+    });
+    bodyEl.appendChild(subBar);
+
+    if (state.gameSubMode === 'bet') renderBetGame();
+    else if (state.gameSubMode === 'roguelike') renderRogueGame();
+    else renderBossGame();
+  }
+
+  // ------------------------------------------------------------
+  // 3A. ĐÁNH BOSS RPG
+  // ------------------------------------------------------------
+  function renderBossGame() {
+    const b = state.boss;
+
+    if (!total) {
+      bodyEl.innerHTML = '<p style="font-size:13px;color:var(--text-dim)">Chưa có câu hỏi nào.</p>';
       return;
     }
 
-    // Thiết lập kích thước canvas
-    const resizeCanvas = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(220, Math.floor(rect.height * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    const ctx = canvas.getContext('2d');
-    resizeCanvas();
-
-    // Điều khiển bằng chuột / cảm ứng / phím
-    let pointerX = canvas.clientWidth / 2;
-    let keys = {};
-    canvas.addEventListener('pointermove', e => {
-      const r = canvas.getBoundingClientRect();
-      pointerX = e.clientX - r.left;
-    });
-    canvas.addEventListener('pointerdown', e => {
-      const r = canvas.getBoundingClientRect();
-      pointerX = e.clientX - r.left;
-      if (currentType.id === 'target') {
-        const x = e.clientX - r.left;
-        const y = e.clientY - r.top;
-        gameState.targets.forEach(t => {
-          if (!t.hit && Math.hypot(x - t.x, y - t.y) < t.r + 8) {
-            t.hit = true;
-            gameState.caught++;
-            state.gameScore += 10;
-            updateHud();
-          }
-        });
-      }
-    });
-    window.addEventListener('keydown', e => { keys[e.key] = true; });
-    window.addEventListener('keyup', e => { keys[e.key] = false; });
-
-    const gameState = {
-      caught: 0,
-      targetGoal: 5,
-      stars: [],
-      targets: [],
-      playerX: canvas.clientWidth / 2,
-      playerY: canvas.clientHeight - 34,
-      startTime: performance.now(),
-      dodgeTime: 6500,
-      tick: 0
-    };
-
-    // Khởi tạo target cho game bắn mục tiêu
-    if (currentType.id === 'target') {
-      for (let i = 0; i < 5; i++) {
-        gameState.targets.push({
-          x: 40 + Math.random() * (canvas.clientWidth - 80),
-          y: 40 + Math.random() * (canvas.clientHeight - 80),
-          r: 20,
-          hit: false
-        });
-      }
-      gameState.targetGoal = 5;
+    // Đồng bộ nếu queue rỗng mà chưa thắng
+    if ((!Array.isArray(b.queue) || !b.queue.length) && b.status === 'playing') {
+      b.status = b.hp <= 0 ? 'won' : 'lost';
     }
 
-    function updateHud() {
-      const s = wrap.querySelector('#qg-score');
-      const l = wrap.querySelector('#qg-lives');
-      const p = wrap.querySelector('#qg-progress');
-      if (s) s.textContent = `Điểm: ${state.gameScore}`;
-      if (l) l.textContent = '❤️'.repeat(Math.max(0, state.gameLives)) + '🖤'.repeat(Math.max(0, 3 - state.gameLives));
-      if (p) p.textContent = `Câu ${Math.min(state.gameQIdx + 1, questions.length)}/${questions.length}`;
+    const arena = document.createElement('div');
+    arena.className = 'boss-arena';
+
+    const hpPct = Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100));
+    const bossFace = b.status === 'won' ? '💀' : b.hp <= b.maxHp * 0.3 ? '👺' : b.hp <= b.maxHp * 0.6 ? '👹' : '🐲';
+
+    arena.innerHTML = `
+      <div class="boss-top">
+        <div class="boss-avatar ${b.lastCrit ? 'crit-hit' : b.lastDmg ? 'hit' : ''}">${bossFace}</div>
+        <div class="boss-hp-wrap">
+          <div class="boss-hp-label">
+            <span>👑 Boss (${b.hp}/${b.maxHp} HP)</span>
+            <span>🔥 Combo: ${b.combo} ${b.combo >= 3 ? '(CRIT x1.5)' : '(cần 3 để Crit)'}</span>
+          </div>
+          <div class="boss-hp-bar">
+            <div class="boss-hp-fill" style="width:${hpPct}%"></div>
+          </div>
+        </div>
+        <div class="boss-stats">
+          <span>${'❤️'.repeat(Math.max(0, b.hearts))}${'🖤'.repeat(Math.max(0, 3 - b.hearts))}</span>
+          <span>Còn ${b.queue.length} câu trong hàng đợi</span>
+        </div>
+      </div>
+    `;
+
+    if (b.lastDmg > 0) {
+      const fl = document.createElement('div');
+      fl.className = 'boss-dmg-float' + (b.lastCrit ? ' crit' : '');
+      fl.textContent = b.lastCrit ? `CRIT! -${b.lastDmg} HP` : `-${b.lastDmg} HP`;
+      arena.appendChild(fl);
     }
 
-    function triggerQuestion() {
-      stopGameLoop();
-      const qIdx = state.gameQIdx;
-      const q = questions[qIdx];
-      if (!q) {
-        state.gameOver = true;
-        renderGame();
+    bodyEl.appendChild(arena);
+
+    if (b.status === 'won') {
+      const box = document.createElement('div');
+      box.className = 'quiz-feedback-box ok';
+      box.textContent = '🎉 Chiến thắng! Bạn đã hạ gục Boss!';
+      bodyEl.appendChild(box);
+
+      const retry = document.createElement('button');
+      retry.className = 'quiz-confirm-btn';
+      retry.textContent = '🔄 Đánh lại Boss';
+      retry.onclick = resetAll;
+      bodyEl.appendChild(retry);
+      return;
+    }
+
+    if (b.status === 'lost') {
+      const box = document.createElement('div');
+      box.className = 'quiz-feedback-box bad';
+      box.textContent = '💀 Bạn đã hết tim! Boss vẫn còn ' + b.hp + ' HP.';
+      bodyEl.appendChild(box);
+
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;';
+
+      const revive = document.createElement('button');
+      revive.className = 'quiz-confirm-btn';
+      revive.style.cssText = 'flex:1;margin-top:0;';
+      revive.textContent = '💚 Hồi sinh (Hồi 1 ❤️ & đánh tiếp)';
+      revive.onclick = () => {
+        b.hearts = 1;
+        b.status = 'playing';
+        b.feedback = '💚 Đã hồi sinh! Hãy tiếp tục hạ Boss.';
+        persist();
+        renderBossGame();
+      };
+
+      const retry = document.createElement('button');
+      retry.className = 'quiz-nav-btn';
+      retry.style.cssText = 'flex:1;';
+      retry.textContent = '🔄 Chơi lại từ đầu';
+      retry.onclick = resetAll;
+
+      row.appendChild(revive);
+      row.appendChild(retry);
+      bodyEl.appendChild(row);
+      return;
+    }
+
+    // Đang chơi -> câu hiện tại ở đầu hàng đợi
+    const qIdx = b.queue[0];
+    const q = questions[qIdx];
+    if (!q) {
+      b.status = 'won';
+      persist();
+      renderBossGame();
+      return;
+    }
+
+    if (b.feedback) {
+      const fb = document.createElement('div');
+      fb.className = 'quiz-feedback-box ' + (b.feedback.startsWith('❌') ? 'bad' : b.feedback.startsWith('✅') ? 'ok' : 'info');
+      fb.textContent = b.feedback;
+      bodyEl.appendChild(fb);
+    }
+
+    let currentVal = q.type === 'checkbox' ? [] : '';
+
+    const qEl = renderQuestionBlock(q, qIdx, {
+      scope: 'boss_' + qIdx,
+      value: currentVal,
+      onChange: val => { currentVal = val; }
+    });
+    bodyEl.appendChild(qEl);
+
+    const submitBtn = document.createElement('button');
+    submitBtn.className = 'quiz-confirm-btn';
+    submitBtn.textContent = '⚔️ Tấn công Boss';
+    submitBtn.onclick = () => {
+      if ((q.type === 'radio' || !q.type) && !currentVal) {
+        showToast('Hãy chọn 1 đáp án trước khi tấn công!');
         return;
       }
 
-      overlay.innerHTML = '';
-      overlay.classList.remove('hidden');
+      const correct = isQuestionCorrect(q, currentVal);
+      state.answers[qIdx] = currentVal;
 
-      const box = document.createElement('div');
-      box.style.cssText = 'background:var(--bg-2);border-radius:12px;padding:14px;';
+      if (correct === true) {
+        b.combo += 1;
+        const isCrit = b.combo >= 3;
+        const dmg = isCrit ? 15 : 10;
+        b.hp = Math.max(0, b.hp - dmg);
+        b.lastDmg = dmg;
+        b.lastCrit = isCrit;
+        b.feedback = isCrit
+          ? `⚔️ CRIT! Combo x${b.combo} gây ${dmg} sát thương!`
+          : `✅ Chính xác! Gây ${dmg} sát thương lên Boss.`;
 
-      const qWrap = document.createElement('div');
-      qWrap.className = 'quiz-q';
-      qWrap.dataset.qid = q.id || `gq${qIdx}`;
+        // Loại câu vừa trả lời đúng khỏi đầu hàng đợi
+        b.queue.shift();
 
-      const label = document.createElement('div');
-      label.className = 'quiz-q-label';
-      renderRichText(label, q.label || `Câu ${qIdx + 1}`);
-      qWrap.appendChild(label);
-
-      let selectedVal = '';
-      if (q.type === 'radio' || q.type === 'checkbox' || !q.type) {
-        const group = document.createElement('div');
-        group.className = 'quiz-radio-group';
-        (q.options || []).forEach(opt => {
-          const optNorm = normalizeText(opt);
-          const optLabel = document.createElement('label');
-          optLabel.className = 'quiz-radio-label';
-          const input = document.createElement('input');
-          input.type = q.type === 'checkbox' ? 'checkbox' : 'radio';
-          input.name = 'game_q_' + qIdx;
-          input.value = optNorm;
-          input.dataset.raw = optNorm;
-          if (q.type === 'checkbox') {
-            input.onchange = () => {
-              const arr = Array.from(group.querySelectorAll('input:checked')).map(i => i.dataset.raw);
-              selectedVal = arr;
-            };
-          } else {
-            input.onchange = () => { selectedVal = optNorm; };
-          }
-          const span = document.createElement('span');
-          span.className = 'quiz-opt-text';
-          renderRichText(span, opt);
-          optLabel.appendChild(input);
-          optLabel.appendChild(span);
-          group.appendChild(optLabel);
-        });
-        qWrap.appendChild(group);
+        if (b.hp <= 0 || !b.queue.length) {
+          b.status = 'won';
+          const allAns = questions.map((qq, i) => ({
+            id: qq.id || `q${i}`,
+            label: qq.label || `Câu ${i + 1}`,
+            value: state.answers[i] ?? ''
+          }));
+          notifyGrade(gradeQuiz(quiz, allAns));
+        }
       } else {
-        const ta = document.createElement('textarea');
-        ta.className = 'quiz-textarea';
-        ta.placeholder = normalizeText(formatChemFormulas(q.placeholder || 'Nhập câu trả lời...'));
-        ta.oninput = () => { selectedVal = normalizeText(ta.value); };
-        qWrap.appendChild(ta);
+        b.combo = 0;
+        b.hearts = Math.max(0, b.hearts - 1);
+        b.lastDmg = 0;
+        b.lastCrit = false;
+        b.feedback = `❌ Sai rồi! Mất 1 ❤️. Câu hỏi được đẩy xuống cuối hàng đợi.`;
+
+        // Đẩy câu sai xuống cuối hàng đợi
+        b.queue.push(b.queue.shift());
+
+        if (b.hearts <= 0) {
+          b.status = 'lost';
+        }
       }
 
-      box.appendChild(qWrap);
+      persist();
+      renderBossGame();
+    };
+    bodyEl.appendChild(submitBtn);
+  }
 
-      const feedback = document.createElement('div');
-      feedback.style.cssText = 'margin-top:10px;font-size:13px;font-weight:700;';
-      box.appendChild(feedback);
+  // ------------------------------------------------------------
+  // 3B. ĐẶT CƯỢC TỰ TIN (CONFIDENCE BET)
+  // ------------------------------------------------------------
+  function getBetRank(coins) {
+    if (coins > 300) return { grade: 'S', title: '🏆 Hạng S — Bậc thầy tự tin!', desc: 'Bạn vừa chinh phục toàn bộ câu hỏi với số xu cực cao.' };
+    if (coins >= 200) return { grade: 'A', title: '🥇 Hạng A — Rất vững vàng', desc: 'Tự tin và chính xác, chỉ cần cẩn thận hơn ở các câu khó.' };
+    if (coins >= 100) return { grade: 'B', title: '🥈 Hạng B — Khá tốt', desc: 'Hãy xem lại các câu cược cao bị sai để tăng độ chắc chắn.' };
+    return { grade: 'C', title: '📚 Cần ôn lại', desc: 'Đừng cược cao khi chưa chắc — hãy ôn lại các lỗ hổng bên dưới.' };
+  }
 
-      const submitBtn = document.createElement('button');
-      submitBtn.className = 'quiz-confirm-btn';
-      submitBtn.textContent = '✓ Trả lời';
-      submitBtn.onclick = () => {
-        const qCorrect = isQuestionCorrect(q, selectedVal);
-        state.answers[qIdx] = selectedVal;
+  function renderBetGame() {
+    const b = state.bet;
+    bodyEl.innerHTML = '';
 
-        if (qCorrect === true) {
-          state.gameScore += 25;
-          feedback.style.color = '#4ade80';
-          feedback.textContent = '✅ Chính xác! +25 điểm, tiếp tục chơi...';
-        } else if (qCorrect === false) {
-          state.gameLives = Math.max(0, state.gameLives - 1);
-          feedback.style.color = '#f87171';
-          feedback.textContent = `❌ Sai rồi! Đáp án đúng: ${getCorrectAnswerDisplay(q)}`;
-        } else {
-          feedback.style.color = '#fbbf24';
-          feedback.textContent = '📝 Đã ghi nhận câu trả lời, tiếp tục chơi...';
+    if (!total) return;
+
+    const top = document.createElement('div');
+    top.className = 'bet-top-bar';
+    top.innerHTML = `
+      <span>💰 Vốn hiện tại: ${b.coins} Xu</span>
+      <span>Câu ${Math.min(b.currentIdx + 1, total)} / ${total}</span>
+    `;
+    bodyEl.appendChild(top);
+
+    if (b.currentIdx >= total && !b.finished) {
+      b.finished = true;
+      persist();
+    }
+
+    if (b.finished) {
+      const rank = getBetRank(b.coins);
+      const rankCard = document.createElement('div');
+      rankCard.className = 'bet-rank-card';
+      rankCard.innerHTML = `
+        <div class="bet-rank-title">${rank.title}</div>
+        <div style="font-size:14px;font-weight:700;margin-bottom:6px;">Tổng xu còn lại: 💰 ${b.coins} Xu</div>
+        <div style="font-size:12.5px;color:var(--text-dim);">${rank.desc}</div>
+      `;
+      bodyEl.appendChild(rankCard);
+
+      if (b.highBetWrong && b.highBetWrong.length) {
+        const holeBox = document.createElement('div');
+        holeBox.innerHTML = `<div style="font-size:13px;font-weight:800;color:#f87171;margin:10px 0 4px;">⚠️ Lỗ hổng kiến thức (cược 40 Xu mà vẫn sai):</div>`;
+        b.highBetWrong.forEach(h => {
+          const item = document.createElement('div');
+          item.className = 'bet-hole-item';
+          item.innerHTML = `<strong>${esc(h.label)}</strong><br>Bạn chọn: <span style="color:#f87171">${esc(h.selected || '(bỏ trống)')}</span> — Đáp án đúng: <span style="color:#4ade80;font-weight:700">${esc(h.correct)}</span>`;
+          holeBox.appendChild(item);
+        });
+        bodyEl.appendChild(holeBox);
+      }
+
+      const retry = document.createElement('button');
+      retry.className = 'quiz-confirm-btn';
+      retry.textContent = '🔄 Chơi lại từ đầu (100 Xu)';
+      retry.onclick = resetAll;
+      bodyEl.appendChild(retry);
+      return;
+    }
+
+    const qIdx = b.currentIdx;
+    const q = questions[qIdx];
+
+    // Chọn mức tự tin
+    const confLabel = document.createElement('div');
+    confLabel.className = 'bet-conf-label';
+    confLabel.textContent = 'Chọn mức độ tự tin của bạn trước khi trả lời:';
+    bodyEl.appendChild(confLabel);
+
+    const confRow = document.createElement('div');
+    confRow.className = 'bet-conf-row';
+    const CONF_LEVELS = [
+      { bet: 10, title: '🎲 Đoán mò', sub: 'Đúng +10 · Sai -5' },
+      { bet: 20, title: '🤔 Khá chắc', sub: 'Đúng +20 · Sai -20' },
+      { bet: 40, title: '🔥 Chắc chắn 100%', sub: 'Đúng +40 · Sai -40' }
+    ];
+    CONF_LEVELS.forEach(lv => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bet-conf-btn' + (b.confidence === lv.bet ? ' active' : '');
+      btn.innerHTML = `${lv.title}<small>${lv.sub}</small>`;
+      btn.onclick = () => {
+        b.confidence = lv.bet;
+        persist();
+        confRow.querySelectorAll('.bet-conf-btn').forEach(x => x.classList.remove('active'));
+        btn.classList.add('active');
+      };
+      confRow.appendChild(btn);
+    });
+    bodyEl.appendChild(confRow);
+
+    let currentVal = '';
+
+    const qEl = renderQuestionBlock(q, qIdx, {
+      scope: 'bet_' + qIdx,
+      value: currentVal,
+      onChange: val => { currentVal = val; }
+    });
+    bodyEl.appendChild(qEl);
+
+    if (b.feedback) {
+      const fb = document.createElement('div');
+      fb.className = 'quiz-feedback-box ' + (b.feedback.startsWith('❌') ? 'bad' : 'ok');
+      fb.textContent = b.feedback;
+      bodyEl.appendChild(fb);
+    }
+
+    const submitBtn = document.createElement('button');
+    submitBtn.className = 'quiz-confirm-btn';
+    submitBtn.textContent = `✓ Chốt câu trả lời (Cược ${b.confidence} Xu)`;
+    submitBtn.onclick = () => {
+      if ((q.type === 'radio' || !q.type) && !currentVal) {
+        showToast('Hãy chọn đáp án trước khi chốt!');
+        return;
+      }
+
+      const correct = isQuestionCorrect(q, currentVal);
+      const bet = b.confidence || 20;
+      const penalty = bet === 10 ? 5 : bet;
+
+      if (correct === true) {
+        b.coins += bet;
+        b.feedback = `✅ Chính xác! Bạn thắng +${bet} Xu.`;
+      } else if (correct === false) {
+        b.coins -= penalty;
+        b.feedback = `❌ Sai! Bạn mất -${penalty} Xu.`;
+        if (bet === 40) {
+          b.highBetWrong.push({
+            label: q.label || `Câu ${qIdx + 1}`,
+            selected: Array.isArray(currentVal) ? currentVal.join(', ') : String(currentVal || ''),
+            correct: formatChemFormulas(getCorrectAnswerDisplay(q))
+          });
         }
+      } else {
+        b.feedback = '📝 Đã ghi nhận câu trả lời.';
+      }
 
-        submitBtn.disabled = true;
-        state.gameQIdx++;
+      state.answers[qIdx] = currentVal;
+      b.currentIdx += 1;
 
-        // Cập nhật lại điểm chấm tổng
-        const rawAnswers = questions.map((qq, i) => ({
+      if (b.currentIdx >= total) {
+        b.finished = true;
+        const allAns = questions.map((qq, i) => ({
           id: qq.id || `q${i}`,
           label: qq.label || `Câu ${i + 1}`,
           value: state.answers[i] ?? ''
         }));
-        state.gradeResult = gradeQuiz(quiz, rawAnswers);
-
-        setTimeout(() => {
-          overlay.classList.add('hidden');
-          if (state.gameLives <= 0) {
-            state.gameOver = true;
-          }
-          if (state.gameQIdx >= questions.length) {
-            state.gameOver = true;
-            applyGradingToCard(state.gradeResult);
-          }
-          state.gameTypeIdx++;
-          renderGame();
-        }, 1100);
-      };
-      box.appendChild(submitBtn);
-      overlay.appendChild(box);
-    }
-
-    // Vòng lặp game
-    function loop(now) {
-      if (!state.gameActive) return;
-      if (!document.body.contains(canvas)) { stopGameLoop(); return; }
-
-      const W = canvas.clientWidth;
-      const H = canvas.clientHeight;
-
-      ctx.clearRect(0, 0, W, H);
-
-      // Di chuyển người chơi
-      if (keys['ArrowLeft'] || keys['a']) pointerX -= 10;
-      if (keys['ArrowRight'] || keys['d']) pointerX += 10;
-      pointerX = Math.max(24, Math.min(W - 24, pointerX));
-      gameState.playerX = pointerX;
-
-      // Vẽ nền sao nhẹ
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      for (let i = 0; i < 20; i++) {
-        const sx = (i * 73 + gameState.tick * 0.4) % W;
-        const sy = (i * 47 + gameState.tick * 0.8) % H;
-        ctx.fillRect(sx, sy, 2, 2);
+        notifyGrade(gradeQuiz(quiz, allAns));
       }
 
-      if (currentType.id === 'catch') {
-        gameState.tick++;
-        if (gameState.tick % 38 === 0) {
-          gameState.stars.push({
-            x: 24 + Math.random() * (W - 48),
-            y: -10,
-            r: 10,
-            vy: 2 + Math.random() * 1.4
-          });
-        }
+      persist();
+      renderBetGame();
+    };
+    bodyEl.appendChild(submitBtn);
+  }
 
-        // Vẽ người chơi
-        ctx.beginPath();
-        ctx.arc(gameState.playerX, gameState.playerY, 14, 0, Math.PI * 2);
-        ctx.fillStyle = '#fbbf24';
-        ctx.fill();
+  // ------------------------------------------------------------
+  // 3C. MỞ KHÓA THẺ NÂNG CẤP (ROGUELIKE MINI)
+  // ------------------------------------------------------------
+  function renderRogueGame() {
+    const r = state.rogue;
+    bodyEl.innerHTML = '';
 
-        // Vẽ & cập nhật sao
-        for (let i = gameState.stars.length - 1; i >= 0; i--) {
-          const st = gameState.stars[i];
-          st.y += st.vy;
-          ctx.beginPath();
-          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
-          ctx.fillStyle = '#f472b6';
-          ctx.fill();
+    if (!total) return;
 
-          if (Math.hypot(st.x - gameState.playerX, st.y - gameState.playerY) < 24) {
-            gameState.stars.splice(i, 1);
-            gameState.caught++;
-            state.gameScore += 10;
-            updateHud();
-            if (gameState.caught >= gameState.targetGoal) {
-              triggerQuestion();
-              return;
-            }
-          } else if (st.y > H + 20) {
-            gameState.stars.splice(i, 1);
+    // Thanh trạng thái: chuỗi + điểm + khay thẻ
+    const top = document.createElement('div');
+    top.className = 'rogue-top-bar';
+
+    const streakEl = document.createElement('div');
+    streakEl.className = 'rogue-streak';
+    streakEl.innerHTML = `<span>Chuỗi đúng:</span> ${[0, 1, 2]
+      .map(i => `<span class="rogue-dot ${i < r.streak ? 'on' : ''}"></span>`)
+      .join('')} <span style="font-size:12px;color:var(--text-dim)">(đủ 3 mở thẻ)</span>`;
+    top.appendChild(streakEl);
+
+    const ptsEl = document.createElement('div');
+    ptsEl.style.cssText = 'font-weight:800;color:var(--accent);font-size:13.5px;';
+    ptsEl.textContent = `⭐ ${r.points} điểm`;
+    top.appendChild(ptsEl);
+
+    const tray = document.createElement('div');
+    tray.className = 'rogue-tray';
+    if (!r.inventory.length) {
+      const empty = document.createElement('span');
+      empty.style.cssText = 'font-size:11.5px;color:var(--text-dim);';
+      empty.textContent = 'Khay thẻ trống (tối đa 3)';
+      tray.appendChild(empty);
+    } else {
+      r.inventory.forEach((cardId, idx) => {
+        const def = ROGUE_CARD_DEFS.find(c => c.id === cardId);
+        if (!def) return;
+        const btn = document.createElement('button');
+        btn.className = 'rogue-card-btn';
+        btn.innerHTML = `${def.icon} ${def.name}`;
+        btn.title = def.desc + ' (Bấm để dùng)';
+        btn.onclick = () => useRogueCard(idx, def.id);
+        tray.appendChild(btn);
+      });
+    }
+    top.appendChild(tray);
+    bodyEl.appendChild(top);
+
+    // Màn hình chọn phần thưởng thẻ sau 2 giây
+    if (r.showingReward) {
+      const box = document.createElement('div');
+      box.className = 'rogue-reward-box';
+      box.innerHTML = `<div class="rogue-reward-title">🎉 Chuỗi 3 câu đúng! Chọn 1 thẻ nâng cấp:</div>`;
+      const cardsEl = document.createElement('div');
+      cardsEl.className = 'rogue-reward-cards';
+
+      (r.rewardCards || []).forEach(cardId => {
+        const def = ROGUE_CARD_DEFS.find(c => c.id === cardId);
+        if (!def) return;
+        const cBtn = document.createElement('button');
+        cBtn.className = 'rogue-reward-card';
+        cBtn.innerHTML = `
+          <div class="rc-icon">${def.icon}</div>
+          <div class="rc-name">${def.name}</div>
+          <div class="rc-desc">${def.desc}</div>
+        `;
+        cBtn.onclick = () => {
+          if (r.inventory.length >= 3) {
+            r.inventory.shift(); // Thay thế thẻ cũ nhất
+            showToast('Khay đầy (3 thẻ) — đã thay thế thẻ cũ nhất');
           }
-        }
-      } else if (currentType.id === 'dodge') {
-        gameState.tick++;
-        if (gameState.tick % 28 === 0) {
-          gameState.stars.push({
-            x: 20 + Math.random() * (W - 40),
-            y: -16,
-            w: 26,
-            h: 26,
-            vy: 2.6 + Math.random() * 1.6
-          });
-        }
+          r.inventory.push(def.id);
+          r.showingReward = false;
+          r.rewardCards = [];
+          r.feedback = `🃏 Đã thêm ${def.icon} ${def.name} vào khay thẻ!`;
+          persist();
+          renderRogueGame();
+        };
+        cardsEl.appendChild(cBtn);
+      });
 
-        // Vẽ người chơi
-        ctx.beginPath();
-        ctx.arc(gameState.playerX, gameState.playerY, 14, 0, Math.PI * 2);
-        ctx.fillStyle = '#22d3ee';
-        ctx.fill();
+      box.appendChild(cardsEl);
+      bodyEl.appendChild(box);
+      return;
+    }
 
-        // Vẽ chướng ngại
-        for (let i = gameState.stars.length - 1; i >= 0; i--) {
-          const ob = gameState.stars[i];
-          ob.y += ob.vy;
-          ctx.fillStyle = '#ef4444';
-          ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+    if (r.finished) {
+      const done = document.createElement('div');
+      done.className = 'quiz-feedback-box ok';
+      done.innerHTML = `🎉 Hoàn thành tất cả câu hỏi!<br>Tổng điểm: ⭐ ${r.points} điểm · Số thẻ còn lại: ${r.inventory.length}`;
+      bodyEl.appendChild(done);
 
-          if (
-            ob.y + ob.h >= gameState.playerY - 12 &&
-            ob.y <= gameState.playerY + 12 &&
-            gameState.playerX >= ob.x - 10 &&
-            gameState.playerX <= ob.x + ob.w + 10
-          ) {
-            gameState.stars.splice(i, 1);
-            state.gameLives = Math.max(0, state.gameLives - 1);
-            updateHud();
-            if (state.gameLives <= 0) {
-              state.gameOver = true;
-              applyGradingToCard(gradeQuiz(quiz, questions.map((qq, idx) => ({
-                id: qq.id || `q${idx}`,
-                label: qq.label || `Câu ${idx + 1}`,
-                value: state.answers[idx] ?? ''
-              }))));
-              renderGame();
-              return;
-            }
-          } else if (ob.y > H + 30) {
-            gameState.stars.splice(i, 1);
-          }
-        }
+      const retry = document.createElement('button');
+      retry.className = 'quiz-confirm-btn';
+      retry.textContent = '🔄 Chơi lại từ đầu';
+      retry.onclick = resetAll;
+      bodyEl.appendChild(retry);
+      return;
+    }
 
-        if (now - gameState.startTime >= gameState.dodgeTime) {
-          triggerQuestion();
+    if (!r.queue.length) {
+      r.finished = true;
+      persist();
+      renderRogueGame();
+      return;
+    }
+
+    const qIdx = r.queue[0];
+    const q = questions[qIdx];
+    if (!q) {
+      r.finished = true;
+      persist();
+      renderRogueGame();
+      return;
+    }
+
+    if (r.feedback) {
+      const fb = document.createElement('div');
+      fb.className =
+        'quiz-feedback-box ' +
+        (r.feedback.startsWith('❌') ? 'bad' : r.feedback.startsWith('✅') ? 'ok' : 'info');
+      fb.textContent = r.feedback;
+      bodyEl.appendChild(fb);
+    }
+
+    const infoLine = document.createElement('div');
+    infoLine.style.cssText = 'font-size:12px;color:var(--text-dim);margin-bottom:8px;';
+    infoLine.textContent = `Còn ${r.queue.length} câu trong hàng đợi${r.doubledNext ? ' · ✨ Câu này được Nhân đôi điểm!' : ''}`;
+    bodyEl.appendChild(infoLine);
+
+    let currentVal = '';
+
+    const qEl = renderQuestionBlock(q, qIdx, {
+      scope: 'rogue_' + qIdx,
+      value: currentVal,
+      eliminated: r.eliminated || [],
+      onChange: val => { currentVal = val; }
+    });
+    bodyEl.appendChild(qEl);
+
+    const submitBtn = document.createElement('button');
+    submitBtn.className = 'quiz-confirm-btn';
+    submitBtn.textContent = '✓ Trả lời';
+    submitBtn.onclick = () => {
+      if ((q.type === 'radio' || !q.type) && !currentVal) {
+        showToast('Hãy chọn đáp án trước!');
+        return;
+      }
+
+      const correct = isQuestionCorrect(q, currentVal);
+      state.answers[qIdx] = currentVal;
+      r.eliminated = [];
+
+      if (correct === true) {
+        const pts = r.doubledNext ? 20 : 10;
+        r.doubledNext = false;
+        r.points += pts;
+        r.queue.shift();
+        r.streak = Math.min(3, r.streak + 1);
+        r.feedback = `✅ Chính xác! +${pts} điểm.`;
+
+        if (r.streak >= 3) {
+          r.streak = 0;
+          r.showingReward = true;
+          r.rewardCards = pickRandomRogueCards().map(c => c.id);
+          r.feedback = '⏳ Tạm dừng 2 giây để mở khóa thẻ nâng cấp...';
+          persist();
+          renderRogueGame();
+          setTimeout(() => {
+            if (!document.body.contains(card)) return;
+            persist();
+            renderRogueGame();
+          }, 2000);
           return;
         }
-      } else if (currentType.id === 'target') {
-        gameState.targets.forEach(t => {
-          if (t.hit) return;
-          ctx.beginPath();
-          ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
-          ctx.fill();
-          ctx.strokeStyle = '#fbbf24';
-          ctx.lineWidth = 2;
-          ctx.stroke();
 
-          ctx.beginPath();
-          ctx.arc(t.x, t.y, t.r * 0.45, 0, Math.PI * 2);
-          ctx.fillStyle = '#f472b6';
-          ctx.fill();
+        if (!r.queue.length) {
+          r.finished = true;
+          const allAns = questions.map((qq, i) => ({
+            id: qq.id || `q${i}`,
+            label: qq.label || `Câu ${i + 1}`,
+            value: state.answers[i] ?? ''
+          }));
+          notifyGrade(gradeQuiz(quiz, allAns));
+        }
+      } else {
+        // Kiểm tra có Lá chắn trong khay không
+        const shieldIdx = r.inventory.indexOf('shield');
+        if (shieldIdx !== -1) {
+          r.inventory.splice(shieldIdx, 1);
+          r.feedback = '🛡️ Lá chắn đã chặn đòn! Không mất chuỗi, câu này quay lại cuối hàng đợi.';
+        } else {
+          r.streak = 0;
+          r.feedback = '❌ Sai! Chuỗi về 0 và câu hỏi quay lại cuối hàng đợi.';
+        }
+        r.queue.push(r.queue.shift());
+      }
+
+      persist();
+      renderRogueGame();
+    };
+    bodyEl.appendChild(submitBtn);
+
+    function useRogueCard(cardIndex, cardId) {
+      const q = questions[r.queue[0]];
+      if (!q) return;
+
+      if (cardId === 'fifty') {
+        if (!q.options || q.options.length < 3) {
+          showToast('Câu này không đủ đáp án để dùng 50/50');
+          return;
+        }
+        // Tìm 2 đáp án sai để ẩn
+        const wrongIndices = [];
+        q.options.forEach((opt, idx) => {
+          const isCorr = isQuestionCorrect(q, normalizeText(opt)) === true;
+          const hasAns = (q.answer ?? q.correct ?? q.correctAnswer) !== undefined;
+          if (hasAns && isCorr === false) wrongIndices.push(idx);
         });
-
-        const hitCount = gameState.targets.filter(t => t.hit).length;
-        if (hitCount >= gameState.targetGoal) {
-          triggerQuestion();
-          return;
+        // Nếu không xác định được thì lấy ngẫu nhiên 2 vị trí không phải đáp án đúng
+        let toRemove = wrongIndices.slice(0, 2);
+        if (toRemove.length < 2) {
+          for (let i = q.options.length - 1; i >= 0 && toRemove.length < 2; i--) {
+            if (!toRemove.includes(i)) {
+              const isCorr = isQuestionCorrect(q, normalizeText(q.options[i])) === true;
+              if (!isCorr) toRemove.push(i);
+            }
+          }
         }
+        r.inventory.splice(cardIndex, 1);
+        r.eliminated = toRemove;
+        r.feedback = '✂️ Đã dùng Thẻ 50/50: loại bỏ 2 đáp án sai!';
+        persist();
+        renderRogueGame();
+        return;
       }
 
-      state.gameRaf = requestAnimationFrame(loop);
-    }
+      if (cardId === 'double') {
+        if (r.doubledNext) {
+          showToast('Câu này đã được kích hoạt Nhân đôi rồi!');
+          return;
+        }
+        r.inventory.splice(cardIndex, 1);
+        r.doubledNext = true;
+        r.feedback = '✨ Đã kích hoạt Thẻ Nhân đôi: câu này nếu đúng được +20 điểm!';
+        persist();
+        renderRogueGame();
+        return;
+      }
 
-    state.gameActive = true;
-    state.gameRaf = requestAnimationFrame(loop);
+      if (cardId === 'skip') {
+        r.inventory.splice(cardIndex, 1);
+        r.queue.push(r.queue.shift());
+        r.feedback = '⏭️ Đã dùng Thẻ Bỏ qua: đẩy câu hiện tại xuống cuối hàng đợi (không phạt).';
+        persist();
+        renderRogueGame();
+        return;
+      }
+
+      if (cardId === 'shield') {
+        showToast('🛡️ Lá chắn sẽ tự động kích hoạt khi bạn trả lời sai!');
+        return;
+      }
+    }
   }
 
   function renderCurrentMode() {
-    stopGameLoop();
-    bodyEl.innerHTML = '';
     if (state.mode === 'step') renderStep();
     else if (state.mode === 'game') renderGame();
     else renderTraditional();
   }
-
-  // ---- HEADER + MODE TABS ----
-  const title = document.createElement('div');
-  title.className = 'quiz-card-title';
-  renderRichText(title, quiz.title || 'Biểu mẫu câu hỏi');
-  card.appendChild(title);
-
-  const modeBar = document.createElement('div');
-  modeBar.className = 'quiz-mode-bar';
-
-  const MODES = [
-    { id: 'traditional', label: '📋 Truyền thống' },
-    { id: 'step', label: '🎞️ Từng câu' },
-    { id: 'game', label: '🎮 Game' }
-  ];
-
-  MODES.forEach(m => {
-    const b = document.createElement('button');
-    b.className = 'quiz-mode-tab' + (state.mode === m.id ? ' active' : '');
-    b.textContent = m.label;
-    b.onclick = () => {
-      state.mode = m.id;
-      modeBar.querySelectorAll('.quiz-mode-tab').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-      renderCurrentMode();
-    };
-    modeBar.appendChild(b);
-  });
-  card.appendChild(modeBar);
 
   renderCurrentMode();
   return card;
@@ -929,8 +1307,11 @@ export function processQuizBlocks(el, options = {}) {
     if (!pre || pre.dataset.quizDone) return;
     pre.dataset.quizDone = '1';
     let quizData;
-    try { quizData = JSON.parse(normalizeText(c.textContent || '')); }
-    catch { return; }
+    try {
+      quizData = JSON.parse(normalizeText(c.textContent || ''));
+    } catch {
+      return;
+    }
     saveLastQuiz(quizData);
     const card = createQuizCard(quizData, options);
     pre.replaceWith(card);
@@ -972,7 +1353,9 @@ export function openQuizModal(quiz) {
       </div>
     `;
     document.body.appendChild(modal);
-    modal.addEventListener('click', e => { if (e.target.id === 'quiz-modal') modal.classList.remove('active'); });
+    modal.addEventListener('click', e => {
+      if (e.target.id === 'quiz-modal') modal.classList.remove('active');
+    });
     modal.querySelector('#quiz-modal-close-btn').onclick = () => modal.classList.remove('active');
   }
 
@@ -998,7 +1381,9 @@ export function openQuizModal(quiz) {
       modal.classList.remove('active');
       const inp = document.getElementById('chat-input');
       if (inp) {
-        inp.value = normalizeText('Hãy tạo cho mình một quiz trắc nghiệm 3–5 câu có đáp án đúng để tự chấm điểm, theo đúng định dạng khối ```quiz ... ```.');
+        inp.value = normalizeText(
+          'Hãy tạo cho mình một quiz trắc nghiệm 3–5 câu có đáp án đúng để tự chấm điểm, theo đúng định dạng khối ```quiz ... ```.'
+        );
         inp.dispatchEvent(new Event('input'));
         inp.focus();
       }

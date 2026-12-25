@@ -49,7 +49,7 @@ export function renderTools() {
     $('open-last-quiz-btn').onclick = () => { closeTools(); openQuizModal(); };
     $('ask-ai-quiz-btn').onclick = () => {
       const inp = $('chat-input');
-      inp.value = normalizeText('Hãy tạo cho mình một quiz trắc nghiệm 3–5 câu có đáp án đúng để tự chấm điểm, gồm cả 1 ô ý tưởng bổ sung (nếu cần), theo đúng định dạng khối ```quiz ... ```.');
+      inp.value = normalizeText('Hãy tạo cho mình một quiz trắc nghiệm 3–5 câu có đáp án đúng để tự chấm điểm (chỉ gồm câu hỏi trắc nghiệm, không thêm ô ý tưởng bổ sung), theo đúng định dạng khối ```quiz ... ```.');
       closeTools();
       inp.focus();
       inp.dispatchEvent(new Event('input'));

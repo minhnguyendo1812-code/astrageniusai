@@ -44,7 +44,6 @@ export function renderRichText(el, text, opts = {}) {
   }
 }
 
-// Khi đang stream: ẩn mọi khối code / essay / docx / pptx / quiz để không nhảy
 function stripSpecialBlocksForStreaming(text) {
   let s = normalizeText(text || '');
 
@@ -52,8 +51,8 @@ function stripSpecialBlocksForStreaming(text) {
     const l = String(lang || '').toLowerCase();
     let label = 'Đang viết code...';
     if (l === 'quiz') label = 'Đang khởi tạo Quiz...';
-    else if (l === 'docx') label = 'Đang soạn tài liệu Word...';
-    else if (l === 'pptx') label = 'Đang tạo bài trình chiếu...';
+    else if (['docx', 'word', 'doc', 'document'].includes(l)) label = 'Đang soạn tài liệu Word...';
+    else if (['pptx', 'ppt', 'powerpoint', 'slide', 'slides', 'presentation'].includes(l)) label = 'Đang tạo bài trình chiếu...';
     else if (l === 'essay') label = 'Đang viết bài văn...';
     return `\n\n> ⏳ *${label}*\n\n`;
   });
@@ -102,7 +101,11 @@ export function enhanceCodeBlocks(el) {
     if (!pre || pre.closest('.doc-launcher') || pre.closest('.doc-viewer-body')) return;
     if (pre.dataset.converted === '1') return;
 
-    const skipLangs = ['essay', 'mermaid', 'quiz', 'docx', 'pptx'];
+    const skipLangs = [
+      'essay', 'mermaid', 'quiz',
+      'docx', 'word', 'doc', 'document',
+      'pptx', 'ppt', 'powerpoint', 'slide', 'slides', 'presentation'
+    ];
     const langClass = c.className.match(/language-([\w+#-]+)/);
     const lang = (langClass && langClass[1]) || '';
 

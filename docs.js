@@ -2336,4 +2336,239 @@ export async function downloadPptxFromData(parsed) {
     const theme = getPptxTheme(parsed.theme);
     const total = parsed.slides.length;
 
-    parsed.slides.forEach((s, idx) => buildPptxSlide
+    parsed.slides.forEach((s, idx) => buildPptxSlide(pptx, s, idx, total, parsed, theme));
+
+    let out;
+    try {
+      out = await pptx.write({ outputType: 'blob' });
+    } catch {
+      out = await pptx.write('blob');
+    }
+
+    const filename = `${safeFileName(parsed.title)}.pptx`;
+    if (out instanceof Blob) {
+      downloadBlob(out, filename);
+    } else if (out instanceof ArrayBuffer) {
+      downloadBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), filename);
+    } else if (typeof out === 'string' && out.startsWith('blob:')) {
+      const a = document.createElement('a');
+      a.href = out;
+      a.download = filename;
+      a.click();
+    } else {
+      await pptx.writeFile({ fileName: filename });
+    }
+    showToast('📊 Đã tải file .pptx');
+  } catch (e) {
+    console.error('PPTX error:', e);
+    showToast('Lỗi tạo PPTX: ' + (e.message || e));
+  }
+}
+
+// ============================================================
+// PPTX VIEWER (HIỆN TRANG + TRÌNH CHIẾU)
+// ============================================================
+export function openPptxViewer(parsed, raw) {
+  const wrap = document.createElement('div');
+  wrap.className = 'pptx-viewer';
+
+  const tabs = document.createElement('div');
+  tabs.className = 'pptx-tabs';
+
+  const tabPages = document.createElement('button');
+  tabPages.className = 'pptx-tab active';
+  tabPages.textContent = '🖼️ Hiện trang';
+
+  const tabPresent = document.createElement('button');
+  tabPresent.className = 'pptx-tab';
+  tabPresent.textContent = '▶ Trình chiếu';
+
+  tabs.appendChild(tabPages);
+  tabs.appendChild(tabPresent);
+  wrap.appendChild(tabs);
+
+  const content = document.createElement('div');
+  wrap.appendChild(content);
+
+  let currentMode = 'pages';
+  let currentIndex = 0;
+  const total = parsed.slides.length;
+
+  function renderPages() {
+    content.innerHTML = '';
+    const list = document.createElement('div');
+    list.className = 'pptx-slide-list';
+    parsed.slides.forEach((s, i) => {
+      list.appendChild(buildSlideElement(s, i, total, parsed.theme));
+    });
+    content.appendChild(list);
+  }
+
+  function renderPresentMode() {
+    content.innerHTML = '';
+    const stage = document.createElement('div');
+    stage.style.cssText = 'display:flex;justify-content:center;';
+    stage.appendChild(buildSlideElement(parsed.slides[currentIndex], currentIndex, total, parsed.theme));
+    content.appendChild(stage);
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'pptx-present-toolbar';
+
+    const prev = document.createElement('button');
+    prev.className = 'doc-action-btn';
+    prev.textContent = '← Trước';
+    prev.disabled = currentIndex <= 0;
+    prev.onclick = () => { if (currentIndex > 0) { currentIndex--; renderPresentMode(); } };
+
+    const counter = document.createElement('span');
+    counter.className = 'pptx-present-counter';
+    counter.textContent = `${currentIndex + 1} / ${total}`;
+
+    const next = document.createElement('button');
+    next.className = 'doc-action-btn';
+    next.textContent = 'Tiếp →';
+    next.disabled = currentIndex >= total - 1;
+    next.onclick = () => { if (currentIndex < total - 1) { currentIndex++; renderPresentMode(); } };
+
+    const fullBtn = document.createElement('button');
+    fullBtn.className = 'doc-action-btn primary';
+    fullBtn.textContent = '⛶ Trình chiếu toàn màn hình';
+    fullBtn.onclick = () => openPresentationOverlay(parsed, currentIndex);
+
+    toolbar.appendChild(prev);
+    toolbar.appendChild(counter);
+    toolbar.appendChild(next);
+    toolbar.appendChild(fullBtn);
+    content.appendChild(toolbar);
+  }
+
+  function updateMode() {
+    tabPages.classList.toggle('active', currentMode === 'pages');
+    tabPresent.classList.toggle('active', currentMode === 'present');
+    if (currentMode === 'pages') renderPages();
+    else renderPresentMode();
+  }
+
+  tabPages.onclick = () => { currentMode = 'pages'; updateMode(); };
+  tabPresent.onclick = () => { currentMode = 'present'; updateMode(); };
+
+  updateMode();
+
+  openViewer({
+    icon: '📊',
+    title: `Bài trình chiếu · ${parsed.title} (${total} slide)`,
+    contentEl: wrap,
+    actions: [
+      { icon: '⬇', label: 'Tải .pptx trực tiếp', primary: true, onClick: () => downloadPptxFromData(parsed) },
+      { icon: '📋', label: 'Copy nội dung', onClick: () => navigator.clipboard.writeText(raw || JSON.stringify(parsed, null, 2)).then(() => showToast('📋 Đã copy nội dung slide')) }
+    ]
+  });
+}
+
+// ============================================================
+// OVERLAY TRÌNH CHIẾU TOÀN MÀN HÌNH
+// ============================================================
+let presentationState = null;
+
+function ensurePresentationOverlay() {
+  let overlay = document.getElementById('pptx-present-overlay');
+  if (overlay) return overlay;
+
+  overlay = document.createElement('div');
+  overlay.id = 'pptx-present-overlay';
+  overlay.innerHTML = `
+    <div class="pptx-present-top">
+      <span id="pptx-present-title"></span>
+      <span id="pptx-present-counter"></span>
+      <button class="pptx-present-exit" id="pptx-present-exit">Thoát (Esc)</button>
+    </div>
+    <div class="pptx-present-stage" id="pptx-present-stage"></div>
+    <div class="pptx-present-controls">
+      <button class="pptx-present-nav" id="pptx-present-prev">← Trước</button>
+      <button class="pptx-present-nav" id="pptx-present-next">Tiếp →</button>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  overlay.querySelector('#pptx-present-exit').onclick = closePresentationOverlay;
+  overlay.querySelector('#pptx-present-prev').onclick = () => movePresentation(-1);
+  overlay.querySelector('#pptx-present-next').onclick = () => movePresentation(1);
+
+  return overlay;
+}
+
+function renderPresentationSlide() {
+  if (!presentationState) return;
+  const { parsed, index } = presentationState;
+  const slide = parsed.slides[index];
+  if (!slide) return;
+
+  const stage = document.getElementById('pptx-present-stage');
+  stage.innerHTML = '';
+  stage.appendChild(buildSlideElement(slide, index, parsed.slides.length, parsed.theme));
+
+  document.getElementById('pptx-present-counter').textContent = `${index + 1} / ${parsed.slides.length}`;
+  document.getElementById('pptx-present-title').textContent = parsed.title || '';
+
+  document.getElementById('pptx-present-prev').disabled = index <= 0;
+  document.getElementById('pptx-present-next').disabled = index >= parsed.slides.length - 1;
+}
+
+function movePresentation(delta) {
+  if (!presentationState) return;
+  const max = presentationState.parsed.slides.length - 1;
+  const next = Math.max(0, Math.min(max, presentationState.index + delta));
+  if (next === presentationState.index) return;
+  presentationState.index = next;
+  renderPresentationSlide();
+}
+
+function handlePresentationKey(e) {
+  if (!presentationState) return;
+  if (e.key === 'Escape') closePresentationOverlay();
+  else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+    e.preventDefault();
+    movePresentation(1);
+  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+    e.preventDefault();
+    movePresentation(-1);
+  }
+}
+
+export function openPresentationOverlay(parsed, startIndex = 0) {
+  const overlay = ensurePresentationOverlay();
+  presentationState = { parsed, index: Math.max(0, Math.min(parsed.slides.length - 1, startIndex)) };
+  renderPresentationSlide();
+  overlay.classList.add('active');
+  document.addEventListener('keydown', handlePresentationKey);
+}
+
+function closePresentationOverlay() {
+  const overlay = document.getElementById('pptx-present-overlay');
+  if (overlay) overlay.classList.remove('active');
+  document.removeEventListener('keydown', handlePresentationKey);
+  presentationState = null;
+}
+
+// ============================================================
+// XỬ LÝ KHỐI TRONG CHAT (BAO GỒM ALIAS)
+// ============================================================
+export function processDocxBlocks(el) {
+  el.querySelectorAll('code.language-docx, code.language-word, code.language-doc, code.language-document').forEach(c => {
+    const pre = c.closest('pre');
+    if (!pre || pre.dataset.docxDone) return;
+    pre.dataset.docxDone = '1';
+    const raw = c.textContent || '';
+    pre.replaceWith(createDocxLauncher(raw));
+  });
+}
+
+export function processPptxBlocks(el) {
+  el.querySelectorAll('code.language-pptx, code.language-ppt, code.language-powerpoint, code.language-slide, code.language-slides, code.language-presentation').forEach(c => {
+    const pre = c.closest('pre');
+    if (!pre || pre.dataset.pptxDone) return;
+    pre.dataset.pptxDone = '1';
+    const raw = c.textContent || '';
+    pre.replaceWith(createPptxLauncher(raw));
+  });
+}

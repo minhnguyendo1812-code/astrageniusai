@@ -3,6 +3,8 @@ import {
   MATH_INSTRUCTION,
   ESSAY_INSTRUCTION,
   QUIZ_INSTRUCTION,
+  DOCX_INSTRUCTION,
+  PPTX_INSTRUCTION,
   PERSONALITY_HUMOR,
   PERSONALITY_SERIOUS,
   ADMIN_CODE,
@@ -78,9 +80,11 @@ const CREATOR_FOOTER =
 function aiViolatedNonCreator(text) {
   const t = normalizeText(text || '').toLowerCase();
   if (!t) return false;
+
   const badRe =
     /(được\s+rồi|vâng|dạ|ok|oke|ừ|chào|chúc)\s+(bố|ba|cha|father|daddy)\b|(gọi\s+(bố|ba|cha|father|daddy)\s+là\s+(bố|ba|cha))|(xưng\s+con\b)|(con\s+(chào|sẽ|cảm\s+ơn|xin)\b.*\b(bố|ba|cha))\b/i;
   const claimRe = /(bố\s+là\s+người\s+tạo|bố\s+đã\s+tạo\s+ra\s+con|con\s+của\s+bố)/i;
+
   return badRe.test(t) || claimRe.test(t);
 }
 
@@ -116,6 +120,9 @@ export function openChat(id) {
   renderActiveChat();
 }
 
+// ============================================================
+// THU GỌN CÁC TIN NHẮN CŨ HƠN 2 LƯỢT (chỉ giữ 2 lượt gần nhất mở)
+// ============================================================
 export function updateMessageCollapses() {
   const inner = $('chat-inner');
   if (!inner) return;
@@ -210,7 +217,10 @@ export function renderSuggestions() {
     b.innerHTML = `<span class="suggestion-arrow">→</span>${esc(s)}`;
     b.onclick = () => {
       const inp = $('chat-input');
-      if (inp) { inp.value = s; inp.focus(); }
+      if (inp) {
+        inp.value = s;
+        inp.focus();
+      }
     };
     el.appendChild(b);
   });
@@ -239,7 +249,10 @@ export async function regenerateMessage(msgId) {
 
   let uIdx = -1;
   for (let i = idx - 1; i >= 0; i--) {
-    if (chat.messages[i].role === 'user') { uIdx = i; break; }
+    if (chat.messages[i].role === 'user') {
+      uIdx = i;
+      break;
+    }
   }
   if (uIdx < 0) return;
 
@@ -299,6 +312,7 @@ function renderMsgActions(actionsEl, msg) {
     return b;
   };
 
+  // Copy
   const copyBtn = mkBtn('', 'Copy câu trả lời', ICONS.copy, () => {
     navigator.clipboard.writeText(msg.content || '').then(() => {
       copyBtn.classList.add('copied');
@@ -308,6 +322,7 @@ function renderMsgActions(actionsEl, msg) {
   });
   actionsEl.appendChild(copyBtn);
 
+  // Đọc to câu trả lời bằng giọng AI
   const speakBtn = mkBtn('speak-btn', 'Đọc to / Dừng đọc', ICONS.volume, () => {
     if (isSpeaking()) {
       stopSpeaking();
@@ -323,11 +338,13 @@ function renderMsgActions(actionsEl, msg) {
   });
   actionsEl.appendChild(speakBtn);
 
+  // Làm lại
   const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => {
     regenerateMessage(msg.id);
   });
   actionsEl.appendChild(regenBtn);
 
+  // Thích
   const likeBtn = mkBtn(
     'rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''),
     'Thích câu trả lời',
@@ -337,6 +354,7 @@ function renderMsgActions(actionsEl, msg) {
   likeBtn.dataset.rate = 'like';
   actionsEl.appendChild(likeBtn);
 
+  // Không thích
   const dislikeBtn = mkBtn(
     'rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''),
     'Không thích câu trả lời',
@@ -373,7 +391,8 @@ export function buildQuizResultCardElement(qr) {
 
   (qr.answers || []).forEach(a => {
     const row = document.createElement('div');
-    row.className = 'quiz-result-row' +
+    row.className =
+      'quiz-result-row' +
       (a.isCorrect === true ? ' is-correct' : a.isCorrect === false ? ' is-wrong' : '');
 
     const qEl = document.createElement('div');
@@ -530,7 +549,8 @@ export async function sendMessage(text, image = null, extra = {}) {
     role: 'user',
     content: finalText,
     image,
-    ts: Date.now()
+    ts: Date.now(),
+    quizResult: extra.quizResult || null
   };
   const am = {
     id: uid(),
@@ -556,7 +576,9 @@ export async function sendMessage(text, image = null, extra = {}) {
   const actionsEl = aiEl.querySelector('.msg-actions');
 
   if (chat.messages.filter(m => m.role === 'user').length === 1) {
-    chat.title = isAdminCode ? 'Kích hoạt Người Sáng Tạo' : (finalText || 'Ảnh').slice(0, 40);
+    chat.title = isAdminCode
+      ? 'Kích hoạt Người Sáng Tạo'
+      : (extra.quizResult?.title || finalText || 'Ảnh').slice(0, 40);
     emit('chats-changed');
   }
 
@@ -616,6 +638,7 @@ export async function sendMessage(text, image = null, extra = {}) {
   state.abortController = new AbortController();
   updateSendBtn();
 
+  // ===== TỰ ĐỘNG TÌM KIẾM WEB =====
   let searchContext = '';
   if (finalText && finalText.length > 4) {
     try {
@@ -644,6 +667,8 @@ export async function sendMessage(text, image = null, extra = {}) {
     MATH_INSTRUCTION +
     ESSAY_INSTRUCTION +
     QUIZ_INSTRUCTION +
+    DOCX_INSTRUCTION +
+    PPTX_INSTRUCTION +
     (creatorMode ? CREATOR_INSTRUCTION : '') +
     (state.tone === 'humor' ? PERSONALITY_HUMOR : PERSONALITY_SERIOUS) +
     buildMemoryContext(finalText) +
@@ -652,13 +677,13 @@ export async function sendMessage(text, image = null, extra = {}) {
 
   const apiMsgs = [{ role: 'system', content: sys }];
 
-  const decodedPackContext = finalText.includes('[ASTRA-QUIZ-PACK:')
+  const decodedPackContext = !extra.quizResult && finalText.includes('[ASTRA-QUIZ-PACK:')
     ? await unpackQuizPacksInText(finalText)
     : '';
 
   for (let i = 0; i < chat.messages.length; i++) {
     const m = chat.messages[i];
-    if ((m.role === 'user' || m.role === 'assistant') && (m.content || m.image)) {
+    if ((m.role === 'user' || m.role === 'assistant') && (m.content || m.image || m.quizResult)) {
       if (m.image) {
         apiMsgs.push({
           role: 'user',
@@ -669,7 +694,9 @@ export async function sendMessage(text, image = null, extra = {}) {
         });
       } else {
         let contentToSend = normalizeText(m.content || '');
-        if (m.role === 'user' && m.id === um.id && decodedPackContext) {
+        if (m.quizResult) {
+          contentToSend = `${m.quizResult.readableText}\n\n[GÓI NÉN]:\n${m.quizResult.packText}`;
+        } else if (m.role === 'user' && m.id === um.id && decodedPackContext) {
           contentToSend = `${contentToSend}\n\n[Nội dung giải nén từ gói nén câu trả lời]:\n${decodedPackContext}`;
         }
         apiMsgs.push({ role: m.role, content: contentToSend });
@@ -747,8 +774,13 @@ export async function sendMessage(text, image = null, extra = {}) {
 export function initChat() {
   updateSendBtn();
 
-  subscribe('request-new-chat', () => { createChat(); });
-  subscribe('request-open-chat', (id) => { openChat(id); });
+  subscribe('request-new-chat', () => {
+    createChat();
+  });
+
+  subscribe('request-open-chat', (id) => {
+    openChat(id);
+  });
 
   subscribe('request-regenerate-last', async () => {
     const c = getActiveChat();

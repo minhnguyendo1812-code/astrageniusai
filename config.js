@@ -1,8 +1,22 @@
 // ============================================================
-// ⚙️ DÁN API KEY POLLINATIONS THẬT CỦA BẠN VÀO ĐÂY (không chứa ký tự ●)
+// 🔑 DANH SÁCH API KEY GOOGLE GEMINI
+// Lấy key miễn phí tại: https://aistudio.google.com/app/apikey
+// Dán nhiều key vào mảng, cách nhau bằng dấu phẩy.
+// Khi key đầu hết quota, hệ thống tự chuyển sang key tiếp theo.
 // ============================================================
-export const POLLINATIONS_API_KEY = 'sk_qBhn90Fu46dlfYMyF1fRquAkLQR1cbYI';
+export const GEMINI_API_KEYS = [
+  'AQ.Ab8RN6J-MJZw-8KuaFAGqSUgmSsJVoummXw_LRfEfKcLOE4ihg',
+  'AQ.Ab8RN6Ks2LcEjrvyof6eykysG9HMDK2IXRyKcWFLnz1Uu9sufw',
+  'AQ.Ab8RN6LCEHO8GJXLxVH50wpntJNbgER2hqZsZ92ijDRgq6zMQA',
+];
 
+// Thứ tự model ưu tiên (model trước không có thì tự thử model sau)
+export const GEMINI_MODELS = [
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-1.5-flash-8b',
+  'gemini-2.5-flash',
+];
 export const USER_ID = 'local_user';
 export const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
 export const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';

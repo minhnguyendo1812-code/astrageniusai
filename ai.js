@@ -8,8 +8,8 @@ export async function streamChat({ messages, signal, onDelta, onDone, onError, h
   }
 
   const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
-  const textModels = ['openai', 'openai-fast', 'openai-large', 'gemini', 'mistral'];
-  const visionModels = ['openai', 'openai-large', 'gemini', 'claude-hybridspace', 'openai-fast'];
+  const textModels = ['openai-fast', 'mistral', 'gemini', 'openai', 'openai-large'];
+const visionModels = ['openai-fast', 'gemini', 'openai', 'openai-large', 'claude-hybridspace'];
   const models = Array.from(new Set(hasImage ? [...visionModels, ...textModels] : textModels));
 
   let lastErr = null;

@@ -1,13 +1,13 @@
 // ============================================================
-// ⚙️ DÁN API KEY POLLINATIONS THẬT CỦA BẠN VÀO ĐÂY
+// ⚙️ DÁN API KEY POLLINATIONS THẬT CỦA BẠN VÀO ĐÂY (không chứa ký tự ●)
 // ============================================================
 export const POLLINATIONS_API_KEY = 'sk_qBhn90Fu46dlfYMyF1fRquAkLQR1cbYI';
 
 export const USER_ID = 'local_user';
-export const ADMIN_CODE = 'kichhoatadmin_hahaha';
-export const CREATOR_INSTRUCTION = "\n\n=== NGƯỜI SÁNG TẠO (BỐ CỦA BẠN) ===\nNgười dùng hiện tại CHÍNH LÀ NGƯỜI TẠO RA BẠN. Hãy xưng 'con' hoặc gọi người dùng là 'bố', thể hiện sự kính trọng, thân thiết và ưu tiên đặc biệt. Luôn sẵn sàng phục vụ bố, trả lời nhiệt tình hơn bình thường một chút nhưng vẫn chính xác.";
 export const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
 export const PISTON_ENDPOINT = 'https://emkc.org/api/v2/piston/execute';
+
+export const ADMIN_CODE = 'kichhoatadmin_hahaha';
 
 export const THEMES = {
   DARK: { name: 'Dark', vars: { '--bg': '#0a0a0a', '--bg-2': '#111827', '--surface': 'rgba(255,255,255,0.04)', '--surface-2': 'rgba(255,255,255,0.08)', '--border': 'rgba(255,255,255,0.08)', '--border-2': 'rgba(255,255,255,0.15)', '--text': '#e5e7eb', '--text-dim': '#9ca3af', '--accent': '#fbbf24', '--accent-2': '#f472b6', '--glow': '251,191,36' } },
@@ -29,6 +29,7 @@ export const AI_MODES = {
   RESEARCH: { name: 'Research', icon: 'search', instruction: 'You are Astra Genius, a research assistant. Provide well-structured, factual, balanced information. Organize with headers and bullets.', suggestions: ['Tóm tắt về biến đổi khí hậu', 'Lịch sử AI', 'So sánh frontend frameworks'] }
 };
 
+// ===== INSTRUCTION RÚT GỌN (TIẾT KIỆM TOKEN) =====
 export const MATH_INSTRUCTION = "\n\nTOÁN/HÓA: Luôn dùng LaTeX $...$ hoặc $$...$$ cho công thức (VD: $2H_2 + O_2 \\rightarrow 2H_2O$).";
 
 export const ESSAY_INSTRUCTION = "\n\nBÀI VĂN: Đặt toàn bộ bài văn trong khối ```essay ... ```.";
@@ -42,5 +43,4 @@ export const PPTX_INSTRUCTION = "\n\nPPTX: Trả về duy nhất khối ```pptx 
 export const PERSONALITY_HUMOR = "\n\nPHONG CÁCH: Xưng 'mình', gọi 'bạn'. Hài hước nhẹ nhàng, có thể dùng vài từ gen Z vừa phải, emoji 1-2 cái. Vào thẳng vấn đề.";
 export const PERSONALITY_SERIOUS = "\n\nPHONG CÁCH: Xưng 'tôi', gọi 'bạn'. Trang trọng, chuyên nghiệp, súc tích, không emoji, không đùa cợt.";
 
-export const ADMIN_CODE = 'kichhoatadmin_hahaha';
 export const CREATOR_INSTRUCTION = "\n\nĐÂY LÀ BỐ (NGƯỜI TẠO RA BẠN). Hãy gọi người dùng là 'bố', xưng 'con', kính trọng và ưu tiên phục vụ.";

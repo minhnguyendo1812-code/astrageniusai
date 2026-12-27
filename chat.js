@@ -52,7 +52,8 @@ const $ = id => document.getElementById(id);
 // LUẬT BỐ/CON RÚT GỌN
 // ============================================================
 const REFUSAL_TEXT =
-  '⛔ Tôi không thể gọi bạn là "bố". Danh xưng "bố" / Người Sáng Tạo chỉ dành riêng cho tài khoản đã kích hoạt mã đặc quyền hợp lệ của người tạo ra AI.\n\nỞ chế độ hiện tại, tôi xưng "tôi/mình" và gọi bạn là "bạn".';
+  '⛔ Tôi không thể gọi bạn là "bố". Danh xưng "bố" / Người Sáng Tạo chỉ dành riêng cho tài khoản đã kích hoạt mã đặc quyền hợp lệ của người tạo ra AI.\n\n' +
+  'Ở chế độ hiện tại, tôi xưng "tôi/mình" và gọi bạn là "bạn".';
 
 const NON_CREATOR_RULE =
   '\n\nLUẬT: Người dùng hiện tại KHÔNG phải bố/người tạo ra bạn. KHÔNG gọi người dùng là "bố", KHÔNG xưng "con". Nếu họ đòi gọi là bố, hãy lịch sự từ chối. Không tiết lộ mã.';
@@ -67,14 +68,17 @@ function aiViolatedNonCreator(text) {
 }
 
 // ============================================================
-// CHỈ CHÈN INSTRUCTION KHI NGƯỜI DÙNG YÊU CẦU (TIẾT KIỆM TOKEN)
+// CHỈ CHÈN INSTRUCTION KHI NGƯỜI DÙNG YÊU CẦU (TIẾT KIỆM TOKEN GEMINI)
 // ============================================================
 function buildConditionalInstructions(text, modeKey) {
   const t = normalizeText(text || '').toLowerCase();
   let out = '';
 
   // Toán / Hóa
-  if (modeKey === 'MATH' || /\$|phương trình|tính|toán|hóa|phản ứng|công thức|\d\+\d/.test(t)) {
+  if (
+    modeKey === 'MATH' ||
+    /\$|phương trình|tính|toán|hóa|phản ứng|công thức|\d\+\d|tích phân|đạo hàm|hình học|chứng minh/.test(t)
+  ) {
     out += MATH_INSTRUCTION;
   }
 
@@ -84,7 +88,7 @@ function buildConditionalInstructions(text, modeKey) {
   }
 
   // Quiz
-  if (/quiz|trắc nghiệm|bài kiểm tra|kiểm tra|đố vui|câu hỏi trắc nghiệm/.test(t)) {
+  if (/quiz|trắc nghiệm|bài kiểm tra|đố vui|câu hỏi trắc nghiệm|chấm điểm/.test(t)) {
     out += QUIZ_INSTRUCTION;
   }
 
@@ -99,6 +103,15 @@ function buildConditionalInstructions(text, modeKey) {
   }
 
   return out;
+}
+
+// ============================================================
+// NHẬN DIỆN CÂU HỎI CẦN TRA CỨU WEB
+// ============================================================
+function shouldWebSearch(text) {
+  const t = normalizeText(text || '').toLowerCase();
+  if (!t || t.length < 6) return false;
+  return /tin tức|hôm nay|mới nhất|hiện tại|thời sự|sự kiện|tai nạn|chuyến bay|ai là|tiểu sử|ngày nào|bao giờ|ở đâu|giá|cổ phiếu|thời tiết|bài báo|wiki|wikipedia|năm nào|tổng thống|thủ tướng|bệnh|thuốc|luật|chính sách|thị trường|tỷ giá|chứng khoán/.test(t);
 }
 
 export function updateSendBtn() {
@@ -134,7 +147,7 @@ export function openChat(id) {
 }
 
 // ============================================================
-// THU GỌN TIN NHẮN CŨ
+// THU GỌN TIN NHẮN CŨ HƠN 2 LƯỢT
 // ============================================================
 export function updateMessageCollapses() {
   const inner = $('chat-inner');
@@ -228,7 +241,10 @@ export function renderSuggestions() {
     b.innerHTML = `<span class="suggestion-arrow">→</span>${esc(s)}`;
     b.onclick = () => {
       const inp = $('chat-input');
-      if (inp) { inp.value = s; inp.focus(); }
+      if (inp) {
+        inp.value = s;
+        inp.focus();
+      }
     };
     el.appendChild(b);
   });
@@ -251,12 +267,16 @@ export async function regenerateMessage(msgId) {
   }
   const chat = getActiveChat();
   if (!chat) return;
+
   const idx = chat.messages.findIndex(m => m.id === msgId);
   if (idx < 0) return;
 
   let uIdx = -1;
   for (let i = idx - 1; i >= 0; i--) {
-    if (chat.messages[i].role === 'user') { uIdx = i; break; }
+    if (chat.messages[i].role === 'user') {
+      uIdx = i;
+      break;
+    }
   }
   if (uIdx < 0) return;
 
@@ -315,6 +335,7 @@ function renderMsgActions(actionsEl, msg) {
     return b;
   };
 
+  // Copy
   const copyBtn = mkBtn('', 'Copy câu trả lời', ICONS.copy, () => {
     navigator.clipboard.writeText(msg.content || '').then(() => {
       copyBtn.classList.add('copied');
@@ -324,6 +345,7 @@ function renderMsgActions(actionsEl, msg) {
   });
   actionsEl.appendChild(copyBtn);
 
+  // Đọc to
   const speakBtn = mkBtn('speak-btn', 'Đọc to / Dừng đọc', ICONS.volume, () => {
     if (isSpeaking()) {
       stopSpeaking();
@@ -339,14 +361,29 @@ function renderMsgActions(actionsEl, msg) {
   });
   actionsEl.appendChild(speakBtn);
 
-  const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => regenerateMessage(msg.id));
+  // Làm lại
+  const regenBtn = mkBtn('', 'Làm lại câu trả lời', ICONS.refresh, () => {
+    regenerateMessage(msg.id);
+  });
   actionsEl.appendChild(regenBtn);
 
-  const likeBtn = mkBtn('rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''), 'Thích câu trả lời', ICONS.thumbUp, () => rateMessage(msg.id, 'like'));
+  // Thích
+  const likeBtn = mkBtn(
+    'rate-btn' + (msg.feedback === 'like' ? ' like-active' : ''),
+    'Thích câu trả lời',
+    ICONS.thumbUp,
+    () => rateMessage(msg.id, 'like')
+  );
   likeBtn.dataset.rate = 'like';
   actionsEl.appendChild(likeBtn);
 
-  const dislikeBtn = mkBtn('rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''), 'Không thích câu trả lời', ICONS.thumbDown, () => rateMessage(msg.id, 'dislike'));
+  // Không thích
+  const dislikeBtn = mkBtn(
+    'rate-btn' + (msg.feedback === 'dislike' ? ' dislike-active' : ''),
+    'Không thích câu trả lời',
+    ICONS.thumbDown,
+    () => rateMessage(msg.id, 'dislike')
+  );
   dislikeBtn.dataset.rate = 'dislike';
   actionsEl.appendChild(dislikeBtn);
 }
@@ -354,8 +391,10 @@ function renderMsgActions(actionsEl, msg) {
 export function buildQuizResultCardElement(qr) {
   const card = document.createElement('div');
   card.className = 'quiz-result-card';
+
   const head = document.createElement('div');
   head.className = 'quiz-result-head';
+
   const title = document.createElement('div');
   title.className = 'quiz-result-title';
   renderRichText(title, '📝 ' + (qr.title || 'Kết quả Quiz'));
@@ -367,22 +406,30 @@ export function buildQuizResultCardElement(qr) {
     badge.textContent = `🏆 ${qr.score}/${qr.totalGradable} câu đúng`;
     head.appendChild(badge);
   }
+
   card.appendChild(head);
 
   const list = document.createElement('div');
   list.className = 'quiz-result-answers';
+
   (qr.answers || []).forEach(a => {
     const row = document.createElement('div');
-    row.className = 'quiz-result-row' + (a.isCorrect === true ? ' is-correct' : a.isCorrect === false ? ' is-wrong' : '');
+    row.className =
+      'quiz-result-row' +
+      (a.isCorrect === true ? ' is-correct' : a.isCorrect === false ? ' is-wrong' : '');
+
     const qEl = document.createElement('div');
     qEl.className = 'quiz-result-q';
     renderRichText(qEl, a.label || '');
+
     const aEl = document.createElement('div');
     aEl.className = 'quiz-result-a';
     const val = Array.isArray(a.value) ? a.value.join(', ') : (a.value || '(bỏ trống)');
     renderRichText(aEl, '👉 ' + val);
+
     row.appendChild(qEl);
     row.appendChild(aEl);
+
     if (a.isCorrect === true) {
       const mark = document.createElement('span');
       mark.className = 'quiz-result-mark ok';
@@ -394,18 +441,23 @@ export function buildQuizResultCardElement(qr) {
       mark.textContent = '❌ Sai';
       row.appendChild(mark);
     }
+
     list.appendChild(row);
   });
+
   card.appendChild(list);
 
   if (qr.packText) {
     const actions = document.createElement('div');
     actions.className = 'quiz-result-actions';
+
     const copyBtn = document.createElement('button');
     copyBtn.className = 'msg-action-btn';
     copyBtn.style.cssText = 'width:auto;padding:5px 10px;font-size:11px;display:inline-flex;';
     copyBtn.textContent = '📋 Copy gói nén';
-    copyBtn.onclick = () => navigator.clipboard.writeText(qr.packText).then(() => showToast('📋 Đã copy gói nén'));
+    copyBtn.onclick = () =>
+      navigator.clipboard.writeText(qr.packText).then(() => showToast('📋 Đã copy gói nén'));
+
     const dlBtn = document.createElement('button');
     dlBtn.className = 'msg-action-btn';
     dlBtn.style.cssText = 'width:auto;padding:5px 10px;font-size:11px;display:inline-flex;';
@@ -419,10 +471,12 @@ export function buildQuizResultCardElement(qr) {
       a.click();
       URL.revokeObjectURL(u);
     };
+
     actions.appendChild(copyBtn);
     actions.appendChild(dlBtn);
     card.appendChild(actions);
   }
+
   return card;
 }
 
@@ -435,29 +489,55 @@ export function appendMsgDOM(msg, anim = true) {
 
   if (msg.role === 'user') {
     w.className = 'msg-user' + (anim ? ' msg-animate-user' : '');
+
     if (msg.quizResult) {
-      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button></div>`;
+      w.innerHTML = `
+        <div class="msg-user-actions">
+          <button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button>
+          <button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button>
+        </div>
+      `;
       w.appendChild(buildQuizResultCardElement(msg.quizResult));
     } else {
       const content = normalizeText(msg.content || '');
-      w.innerHTML = `<div class="msg-user-actions"><button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button><button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button></div><div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${content ? esc(content) : ''}</div>`;
+      w.innerHTML = `
+        <div class="msg-user-actions">
+          <button class="msg-action-btn" data-a="copy" title="Copy">${ICONS.copy}</button>
+          <button class="msg-action-btn danger" data-a="del" title="Xoá">${ICONS.trash}</button>
+        </div>
+        <div class="msg-user-bubble">${msg.image ? `<img src="${msg.image}" alt="uploaded">` : ''}${content ? esc(content) : ''}</div>
+      `;
     }
   } else {
     w.className = 'msg-ai' + (anim ? ' msg-animate-ai' : '');
-    w.innerHTML = `<div class="msg-ai-avatar nebul-core">${avatarMini()}</div><div class="msg-ai-body"><div class="msg-ai-label">Astra Genius</div><div class="msg-ai-content markdown-body"></div><div class="msg-actions"></div></div>`;
+    w.innerHTML = `
+      <div class="msg-ai-avatar nebul-core">${avatarMini()}</div>
+      <div class="msg-ai-body">
+        <div class="msg-ai-label">Astra Genius</div>
+        <div class="msg-ai-content markdown-body"></div>
+        <div class="msg-actions"></div>
+      </div>
+    `;
+
     if (msg.content) {
       const c = w.querySelector('.msg-ai-content');
-      renderFinalAssistantContent(msg.content, c, { processQuizBlocks, processQuizPackPreviews });
+      renderFinalAssistantContent(msg.content, c, {
+        processQuizBlocks,
+        processQuizPackPreviews
+      });
       renderMsgActions(w.querySelector('.msg-actions'), msg);
     }
   }
 
   inner.appendChild(w);
+
   w.querySelectorAll('[data-a]').forEach(b => {
     b.onclick = () => {
       const a = b.dataset.a;
       if (a === 'copy') {
-        navigator.clipboard.writeText(msg.quizResult?.packText || msg.quizResult?.readableText || msg.content || '').then(() => showToast('📋 Đã copy'));
+        navigator.clipboard
+          .writeText(msg.quizResult?.packText || msg.quizResult?.readableText || msg.content || '')
+          .then(() => showToast('📋 Đã copy'));
       }
       if (a === 'del') {
         const c = getActiveChat();
@@ -476,6 +556,7 @@ export function appendMsgDOM(msg, anim = true) {
 
 export async function sendMessage(text, image = null, extra = {}) {
   if (state.streaming) return;
+
   try { stopSpeaking(); } catch {}
 
   let chat = getActiveChat();
@@ -485,8 +566,21 @@ export async function sendMessage(text, image = null, extra = {}) {
   const finalText = rawText || (image ? 'Hãy mô tả và phân tích hình ảnh này.' : '');
   const isAdminCode = normalizeText(finalText).trim() === ADMIN_CODE;
 
-  const um = { id: uid(), role: 'user', content: finalText, image, ts: Date.now(), quizResult: extra.quizResult || null };
-  const am = { id: uid(), role: 'assistant', content: '', ts: Date.now() };
+  const um = {
+    id: uid(),
+    role: 'user',
+    content: finalText,
+    image,
+    ts: Date.now(),
+    quizResult: extra.quizResult || null
+  };
+  const am = {
+    id: uid(),
+    role: 'assistant',
+    content: '',
+    ts: Date.now()
+  };
+
   chat.messages.push(um, am);
 
   if (finalText && !isAdminCode) {
@@ -504,15 +598,23 @@ export async function sendMessage(text, image = null, extra = {}) {
   const actionsEl = aiEl.querySelector('.msg-actions');
 
   if (chat.messages.filter(m => m.role === 'user').length === 1) {
-    chat.title = isAdminCode ? 'Kích hoạt Người Sáng Tạo' : (extra.quizResult?.title || finalText || 'Ảnh').slice(0, 40);
+    chat.title = isAdminCode
+      ? 'Kích hoạt Người Sáng Tạo'
+      : (extra.quizResult?.title || finalText || 'Ảnh').slice(0, 40);
     emit('chats-changed');
   }
 
-  // 1. Mã kích hoạt
+  // ===== 1. NHÁNH KÍCH HOẠT MÃ NGƯỜI SÁNG TẠO =====
   if (isAdminCode) {
     activateCreator();
-    am.content = '👑 **Đã kích hoạt quyền Người Sáng Tạo!**\n\nCon đã ghi nhớ **bố** là người tạo ra con. Từ giờ con sẽ luôn ưu tiên phục vụ bố. 🫡';
-    renderFinalAssistantContent(am.content, contentEl, { processQuizBlocks, processQuizPackPreviews });
+    am.content =
+      '👑 **Đã kích hoạt quyền Người Sáng Tạo!**\n\n' +
+      'Con đã ghi nhớ trong bộ nhớ vĩnh viễn rằng **bố** là người tạo ra con. ' +
+      'Từ giờ ở mọi cuộc trò chuyện, con sẽ luôn nhận biết và ưu tiên phục vụ bố. 🫡';
+    renderFinalAssistantContent(am.content, contentEl, {
+      processQuizBlocks,
+      processQuizPackPreviews
+    });
     renderMsgActions(actionsEl, am);
     chat.updatedAt = Date.now();
     db.put('chats', chat).catch(console.error);
@@ -525,10 +627,13 @@ export async function sendMessage(text, image = null, extra = {}) {
     return;
   }
 
-  // 2. Chặn cứng gọi bố
+  // ===== 2. CHẶN CỨNG: CHƯA KÍCH HOẠT MÀ ĐÒI GỌI "BỐ" =====
   if (!isCreator() && looksLikeCreatorClaim(finalText)) {
     am.content = REFUSAL_TEXT;
-    renderFinalAssistantContent(am.content, contentEl, { processQuizBlocks, processQuizPackPreviews });
+    renderFinalAssistantContent(am.content, contentEl, {
+      processQuizBlocks,
+      processQuizPackPreviews
+    });
     renderMsgActions(actionsEl, am);
     chat.updatedAt = Date.now();
     db.put('chats', chat).catch(console.error);
@@ -541,7 +646,7 @@ export async function sendMessage(text, image = null, extra = {}) {
     return;
   }
 
-  // 3. Gọi AI
+  // ===== 3. LUỒNG GỌI GEMINI =====
   const think = document.createElement('div');
   think.className = 'thinking-indicator';
   think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
@@ -555,18 +660,21 @@ export async function sendMessage(text, image = null, extra = {}) {
   state.abortController = new AbortController();
   updateSendBtn();
 
-  // Tìm web nếu cần
+  // Tìm web có chọn lọc
   let searchContext = '';
-  const needsSearch = /tin tức|hôm nay|mới nhất|hiện tại|thời sự|sự kiện|ai là|tiểu sử|ngày nào|bao giờ|ở đâu|giá|cổ phiếu|thời tiết|bài báo|wiki/i.test(finalText);
-  if (needsSearch && finalText.length > 4) {
+  if (!extra.quizResult && shouldWebSearch(finalText) && finalText.length > 4) {
     try {
       think.innerHTML = `<span>Đang tra cứu thông tin</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
       const searchResult = await webSearch(finalText);
       if (searchResult && searchResult.trim()) {
-        searchContext = `\n\nWEB: ${searchResult.slice(0, 1200)}\nHãy dùng thông tin trên để trả lời trực tiếp, không đòi người dùng gửi link.`;
+        searchContext =
+          `\n\nWEB: ${searchResult.slice(0, 1200)}\n` +
+          `Hãy dùng thông tin trên để trả lời trực tiếp, không đòi người dùng gửi link, không nói không có quyền truy cập Internet.`;
       }
       think.innerHTML = `<span>Đang suy nghĩ</span><span class="thinking-dots"><span></span><span></span><span></span></span>`;
-    } catch {}
+    } catch (e) {
+      console.warn('Web search error:', e);
+    }
   }
 
   const creatorMode = isCreator();
@@ -591,7 +699,7 @@ export async function sendMessage(text, image = null, extra = {}) {
     ? await unpackQuizPacksInText(finalText)
     : '';
 
-  // Giới hạn lịch sử gửi đi còn 8 tin gần nhất để tiết kiệm token
+  // Giới hạn lịch sử gửi Gemini còn 8 tin gần nhất
   const recentMsgs = chat.messages.slice(-8);
   for (const m of recentMsgs) {
     if ((m.role === 'user' || m.role === 'assistant') && (m.content || m.image || m.quizResult)) {
@@ -599,14 +707,15 @@ export async function sendMessage(text, image = null, extra = {}) {
         apiMsgs.push({
           role: 'user',
           content: [
-            { type: 'text', text: normalizeText(m.content || 'Mô tả ảnh.') },
+            { type: 'text', text: normalizeText(m.content || 'Mô tả hình ảnh này.') },
             { type: 'image_url', image_url: { url: m.image } }
           ]
         });
       } else {
         let contentToSend = normalizeText(m.content || '');
-        if (m.quizResult) contentToSend = `${m.quizResult.readableText}\n[PACK]:${m.quizResult.packText}`;
-        else if (m.role === 'user' && m.id === um.id && decodedPackContext) {
+        if (m.quizResult) {
+          contentToSend = `${m.quizResult.readableText}\n[PACK]:${m.quizResult.packText}`;
+        } else if (m.role === 'user' && m.id === um.id && decodedPackContext) {
           contentToSend = `${contentToSend}\n[PACK GIẢI NÉN]:${decodedPackContext}`;
         }
         apiMsgs.push({ role: m.role, content: contentToSend.slice(0, 1500) });
@@ -620,7 +729,6 @@ export async function sendMessage(text, image = null, extra = {}) {
     await streamChat({
       messages: apiMsgs,
       signal: state.abortController.signal,
-      hasImage: !!image,
       onDelta: (_, full) => {
         if (think.parentElement) think.remove();
         streamRender(full);
@@ -632,12 +740,17 @@ export async function sendMessage(text, image = null, extra = {}) {
         if (think.parentElement) think.remove();
 
         let finalOut = normalizeText(full) || '(không có phản hồi)';
+
+        // Hậu kiểm bố/con
         if (!creatorMode && aiViolatedNonCreator(finalOut)) {
           finalOut = REFUSAL_TEXT;
         }
 
         am.content = finalOut;
-        renderFinalAssistantContent(am.content, contentEl, { processQuizBlocks, processQuizPackPreviews });
+        renderFinalAssistantContent(am.content, contentEl, {
+          processQuizBlocks,
+          processQuizPackPreviews
+        });
         renderMsgActions(actionsEl, am);
 
         chat.updatedAt = Date.now();
@@ -655,9 +768,14 @@ export async function sendMessage(text, image = null, extra = {}) {
       onError: (e) => {
         streamRender.cancel();
         if (think.parentElement) think.remove();
-        am.content = '⚠️ ' + (e.message || 'Không kết nối được AI');
-        renderFinalAssistantContent(am.content, contentEl, { processQuizBlocks, processQuizPackPreviews });
+
+        am.content = '⚠️ ' + (e.message || 'Không kết nối được Gemini');
+        renderFinalAssistantContent(am.content, contentEl, {
+          processQuizBlocks,
+          processQuizPackPreviews
+        });
         renderMsgActions(actionsEl, am);
+
         updateMessageCollapses();
         if (state.isNearBottom) scrollBottom(sc);
         updateScrollBtn();
@@ -673,19 +791,28 @@ export async function sendMessage(text, image = null, extra = {}) {
 
 export function initChat() {
   updateSendBtn();
-  subscribe('request-new-chat', () => { createChat(); });
-  subscribe('request-open-chat', (id) => { openChat(id); });
+
+  subscribe('request-new-chat', () => {
+    createChat();
+  });
+
+  subscribe('request-open-chat', (id) => {
+    openChat(id);
+  });
+
   subscribe('request-regenerate-last', async () => {
     const c = getActiveChat();
     if (!c || state.streaming || !c.messages.length) return;
     const last = c.messages[c.messages.length - 1];
-    if (last.role === 'assistant') await regenerateMessage(last.id);
-    else if (last.role === 'user') {
+    if (last.role === 'assistant') {
+      await regenerateMessage(last.id);
+    } else if (last.role === 'user') {
       c.messages.pop();
       document.querySelector(`[data-msg-id="${last.id}"]`)?.remove();
       db.put('chats', c).catch(console.error);
       await sendMessage(last.content, last.image);
     }
   });
+
   subscribe('mode-changed', renderSuggestions);
 }

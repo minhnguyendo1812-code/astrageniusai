@@ -5,7 +5,7 @@
 // Khi key đầu hết quota, hệ thống tự chuyển sang key tiếp theo.
 // ============================================================
 export const GEMINI_API_KEYS = [
-  'AQ.Ab8RN6Kn8UV5bwQvjoWLQY-EUisDqHVvsLBZyucG36_pBqC_Fw',
+  'AQ.Ab8RN6JVNriwsnMf9r4YbhSo8WkuArg6moTLiwtwHh0cnl_mYA',
   'AQ.Ab8RN6Ks2LcEjrvyof6eykysG9HMDK2IXRyKcWFLnz1Uu9sufw',
   'AQ.Ab8RN6LCEHO8GJXLxVH50wpntJNbgER2hqZsZ92ijDRgq6zMQA',
 ];

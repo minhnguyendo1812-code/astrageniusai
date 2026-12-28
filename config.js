@@ -12,7 +12,7 @@ export const GEMINI_API_KEYS = [
 
 // Thứ tự model ưu tiên (model trước không có thì tự thử model sau)
 export const GEMINI_MODELS = [
-  'gemini-2.0-flash',
+  'gemini-3.6-flash',
   'gemini-1.5-flash',
   'gemini-1.5-flash-8b',
   'gemini-2.5-flash',

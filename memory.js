@@ -1,4 +1,5 @@
-import { USER_ID, AI_ENDPOINT, POLLINATIONS_API_KEY, ADMIN_CODE } from './config.js';
+import { USER_ID, ADMIN_CODE } from './config.js';
+import { generateTextHidden } from './ai.js';
 import { uid, normalizeText } from './utils.js';
 
 const STORE_KEY = 'tm_brain_' + USER_ID;
@@ -13,7 +14,7 @@ const STOP_WORDS = new Set([
   'trong','này','đó','thì','mà','để','đã','đang','sẽ','như','hãy','giúp','mình','cần','muốn'
 ]);
 
-const BAD_CONTENT_RE = /paid balance|top up|enter\.pollinations|credit|rate limit|quota|insufficient|unauthorized|api key|http \d{3}|error|exception|stack trace|github|vercel/i;
+const BAD_CONTENT_RE = /paid balance|top up|enter\.pollinations|credit|rate limit|quota|insufficient|unauthorized|api key|http \d{3}|error|exception|stack trace|github|vercel|generativelanguage|resource_exhausted/i;
 
 function isBadContent(s) {
   const t = String(s || '').trim();
@@ -140,50 +141,17 @@ function saveMeta(meta) {
   try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch {}
 }
 
+// Gọi AI ngầm qua Gemini (từ ai.js)
 async function callAIHidden(messages, maxTokens = 60) {
-  const key = (typeof POLLINATIONS_API_KEY === 'string') ? POLLINATIONS_API_KEY.trim() : '';
-  if (!key || key.includes('THAY_KEY') || key.includes('DAN_API_KEY')) return null;
-
-  const models = ['openai-fast', 'openai'];
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
-
   try {
-    for (const model of models) {
-      try {
-        const res = await fetch(AI_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + key
-          },
-          body: JSON.stringify({
-            model,
-            messages,
-            stream: false,
-            temperature: 0.3,
-            max_tokens: maxTokens
-          }),
-          signal: controller.signal
-        });
-        if (!res.ok) continue;
-
-        const data = await res.json();
-        let text = data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? '';
-        text = normalizeText(text);
-
-        if (!text) continue;
-        if (isBadContent(text)) continue;
-        if (text.length > 200) text = text.slice(0, 200);
-
-        return text;
-      } catch (e) {
-        if (e.name === 'AbortError') break;
-      }
-    }
+    const text = await generateTextHidden(messages, maxTokens);
+    if (!text) return null;
+    const clean = normalizeText(text);
+    if (!clean || isBadContent(clean)) return null;
+    return clean.length > 200 ? clean.slice(0, 200) : clean;
+  } catch (e) {
+    console.warn('callAIHidden error:', e);
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -242,7 +210,6 @@ export function recordUserQuery(query) {
   const q = normalizeText(query || '');
   if (!q || q.length < 8) return;
   if (q === ADMIN_CODE) return;
-  // Không đưa câu đòi làm bố / tự nhận creator vào hàng đợi memory
   if (looksLikeCreatorClaim(q)) return;
   if (q.includes('[ASTRA-QUIZ-PACK:')) return;
   if (q.startsWith('Hãy mô tả và phân tích hình ảnh')) return;
@@ -324,7 +291,6 @@ export function buildMemoryContext(q) {
   if (!nodes.length) return '';
 
   const creatorMode = isCreator();
-  // Khi KHÔNG phải creator, loại bỏ mọi node liên quan "bố / người tạo AI" khỏi ngữ cảnh
   const safeNodes = creatorMode
     ? nodes
     : nodes.filter(n => {

@@ -1,23 +1,9 @@
-// ai.js — Gọi proxy /api/groq thay vì gọi thẳng Groq
+// ai.js — chỉ gọi proxy nội bộ /api/groq, KHÔNG chứa key
+import { GROQ_MODELS, GROQ_VISION_MODELS } from './config.js';
+
+const PROXY_ENDPOINT = '/api/groq';
 const KEY_INDEX_STORE = 'tm_groq_key_index';
 const KEY_COOLDOWN_STORE = 'tm_groq_key_cooldown';
-const PROXY_ENDPOINT = '/api/groq'; // Vercel Function
-
-// Các model mặc định — có thể giữ trong config.js
-const GROQ_MODELS = [
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
-  'gemma2-9b-it',
-];
-const GROQ_VISION_MODELS = [
-  'meta-llama/llama-4-scout-17b-16e-instruct',
-];
-
-function hashStr(str) {
-  let h = 5381;
-  for (let i = 0; i < str.length; i++) h = ((h << 5) + h) ^ str.charCodeAt(i);
-  return (h >>> 0).toString(36);
-}
 
 function loadCooldowns() {
   try { return JSON.parse(localStorage.getItem(KEY_COOLDOWN_STORE) || '{}'); }
@@ -30,9 +16,7 @@ function isKeyCoolingDown(idx) {
   const m = loadCooldowns();
   const until = m[idx] || 0;
   if (until && Date.now() > until) {
-    delete m[idx];
-    saveCooldowns(m);
-    return false;
+    delete m[idx]; saveCooldowns(m); return false;
   }
   return until > Date.now();
 }
@@ -41,7 +25,6 @@ function markKeyCooldown(idx, ms) {
   m[idx] = Date.now() + ms;
   saveCooldowns(m);
 }
-
 function getStartIndex(maxKeys) {
   try {
     const v = parseInt(localStorage.getItem(KEY_INDEX_STORE) || '0', 10);
@@ -51,23 +34,17 @@ function getStartIndex(maxKeys) {
 function setCurrentKeyIndex(idx) {
   try { localStorage.setItem(KEY_INDEX_STORE, String(idx)); } catch {}
 }
-
 function isQuotaOrAuthError(status, text) {
   if ([401, 403, 429].includes(status)) return true;
   if (/rate_limit_exceeded|quota|exceeded|invalid_api_key|deactivated|expired/i.test(text)) return true;
   return false;
 }
-
 function hasImageMessage(messages) {
   for (const m of messages || []) {
-    if (Array.isArray(m?.content)) {
-      if (m.content.some(p => p && p.type === 'image_url')) return true;
-    }
+    if (Array.isArray(m?.content) && m.content.some(p => p && p.type === 'image_url')) return true;
   }
   return false;
 }
-
-// Nếu model không nhận ảnh -> đổi ảnh thành ghi chú text
 function flattenImageMessages(messages) {
   return (messages || []).map(m => {
     if (!Array.isArray(m?.content)) return m;
@@ -84,23 +61,19 @@ function flattenImageMessages(messages) {
 async function parseGroqStream(res, onDelta, onDone) {
   const reader = res.body.getReader();
   const dec = new TextDecoder();
-  let buf = '';
-  let full = '';
+  let buf = '', full = '';
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-
     buf += dec.decode(value, { stream: true });
     const lines = buf.split('\n');
     buf = lines.pop() || '';
-
     for (const line of lines) {
       const trimmed = line.trim();
       if (!trimmed.startsWith('data:')) continue;
       const data = trimmed.slice(5).trim();
       if (!data || data === '[DONE]') continue;
-
       try {
         const j = JSON.parse(data);
         if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
@@ -115,10 +88,9 @@ async function parseGroqStream(res, onDelta, onDone) {
 export async function streamChat({ messages, signal, onDelta, onDone, onError }) {
   const withImage = hasImageMessage(messages);
   const modelPlan = withImage
-    ? [...GROQ_VISION_MODELS, ...GROQ_MODELS]
-    : [...GROQ_MODELS];
+    ? [...(GROQ_VISION_MODELS || []), ...(GROQ_MODELS || [])]
+    : [...(GROQ_MODELS || [])];
 
-  // Số key tối đa có thể có (frontend không biết chính xác, tạm thử tối đa 10)
   const MAX_KEYS = 10;
   const startIdx = getStartIndex(MAX_KEYS);
   const errs = [];
@@ -127,13 +99,9 @@ export async function streamChat({ messages, signal, onDelta, onDone, onError })
     const keyIdx = (startIdx + attempt) % MAX_KEYS;
     if (isKeyCoolingDown(keyIdx)) continue;
 
-    for (let mi = 0; mi < modelPlan.length; mi++) {
-      const model = modelPlan[mi];
-      const isVision = GROQ_VISION_MODELS.includes(model);
-      const payloadMessages = (withImage && !isVision)
-        ? flattenImageMessages(messages)
-        : messages;
-
+    for (const model of modelPlan) {
+      const isVision = (GROQ_VISION_MODELS || []).includes(model);
+      const payloadMessages = (withImage && !isVision) ? flattenImageMessages(messages) : messages;
       const body = { model, messages: payloadMessages, stream: true, temperature: 0.7 };
 
       try {
@@ -153,9 +121,8 @@ export async function streamChat({ messages, signal, onDelta, onDone, onError })
 
           if (isQuotaOrAuthError(res.status, errText)) {
             markKeyCooldown(keyIdx, 10 * 60 * 1000);
-            break; // thử key kế tiếp
+            break;
           }
-          if (res.status === 404 || res.status === 400) continue; // thử model khác
           continue;
         }
 
@@ -175,7 +142,6 @@ export async function streamChat({ messages, signal, onDelta, onDone, onError })
   ));
 }
 
-// Dùng cho memory (gọi ẩn, không stream)
 export async function generateTextHidden(messages, maxTokens = 60) {
   const MAX_KEYS = 10;
   const startIdx = getStartIndex(MAX_KEYS);
@@ -184,7 +150,7 @@ export async function generateTextHidden(messages, maxTokens = 60) {
     const keyIdx = (startIdx + attempt) % MAX_KEYS;
     if (isKeyCoolingDown(keyIdx)) continue;
 
-    for (const model of GROQ_MODELS) {
+    for (const model of (GROQ_MODELS || [])) {
       try {
         const res = await fetch(PROXY_ENDPOINT, {
           method: 'POST',
@@ -193,11 +159,7 @@ export async function generateTextHidden(messages, maxTokens = 60) {
             'x-key-index': String(keyIdx)
           },
           body: JSON.stringify({
-            model,
-            messages,
-            stream: false,
-            temperature: 0.3,
-            max_tokens: maxTokens
+            model, messages, stream: false, temperature: 0.3, max_tokens: maxTokens
           })
         });
 
@@ -216,9 +178,7 @@ export async function generateTextHidden(messages, maxTokens = 60) {
           setCurrentKeyIndex(keyIdx);
           return text.trim();
         }
-      } catch {
-        continue;
-      }
+      } catch { continue; }
     }
   }
   return null;

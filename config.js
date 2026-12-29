@@ -1,21 +1,11 @@
-// ============================================================
-// 🔑 DANH SÁCH API KEY GOOGLE GEMINI
-// Lấy key miễn phí tại: https://aistudio.google.com/app/apikey
-// Dán nhiều key vào mảng, cách nhau bằng dấu phẩy.
-// Khi key đầu hết quota, hệ thống tự chuyển sang key tiếp theo.
-// ============================================================
-export const GEMINI_API_KEYS = [
-  'AQ.Ab8RN6JVNriwsnMf9r4YbhSo8WkuArg6moTLiwtwHh0cnl_mYA',
-  'AQ.Ab8RN6Ks2LcEjrvyof6eykysG9HMDK2IXRyKcWFLnz1Uu9sufw',
-  'AQ.Ab8RN6LCEHO8GJXLxVH50wpntJNbgER2hqZsZ92ijDRgq6zMQA',
+export const GROQ_MODELS = [
+  'llama-3.3-70b-versatile',
+  'llama-1-8b-instant', // hoặc llama-3.1-8b-instant
+  'gemma2-9b-it',
 ];
 
-// Thứ tự model ưu tiên (model trước không có thì tự thử model sau)
-export const GEMINI_MODELS = [
-  'gemini-3.6-flash',
-  'gemini-1.5-flash',
-  'gemini-1.5-flash-8b',
-  'gemini-2.5-flash',
+export const GROQ_VISION_MODELS = [
+  'meta-llama/llama-4-scout-17b-16e-instruct',
 ];
 export const USER_ID = 'local_user';
 export const AI_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';

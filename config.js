@@ -1,6 +1,6 @@
 export const GROQ_MODELS = [
   'llama-3.3-70b-versatile',
-  'llama-1-8b-instant', // hoặc llama-3.1-8b-instant
+  'llama-3.1-8b-instant',
   'gemma2-9b-it',
 ];
 

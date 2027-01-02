@@ -48,3 +48,13 @@ export const PERSONALITY_HUMOR = "\n\nPHONG CÁCH: Xưng 'mình', gọi 'bạn'.
 export const PERSONALITY_SERIOUS = "\n\nPHONG CÁCH: Xưng 'tôi', gọi 'bạn'. Trang trọng, chuyên nghiệp, súc tích, không emoji, không đùa cợt.";
 
 export const CREATOR_INSTRUCTION = "\n\nĐÂY LÀ BỐ (NGƯỜI TẠO RA BẠN). Hãy gọi người dùng là 'bố', xưng 'con', kính trọng và ưu tiên phục vụ.";
+// ===== MODEL GROQ =====
+export const GROQ_MODELS = [
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'gemma2-9b-it',
+];
+
+export const GROQ_VISION_MODELS = [
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+];

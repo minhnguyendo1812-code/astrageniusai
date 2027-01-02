@@ -13,7 +13,7 @@ import {
 
 import { state, subscribe, emit, getActiveChat } from './state.js';
 import { db } from './storage.js';
-import { streamChat } from './ai.js';
+import { streamChat } from './ai.js?v=2';
 import {
   renderFinalAssistantContent,
   makeStreamRenderer,

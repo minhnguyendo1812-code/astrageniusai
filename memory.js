@@ -1,5 +1,5 @@
 import { USER_ID, ADMIN_CODE } from './config.js';
-import { generateTextHidden } from './ai.js';
+import { generateTextHidden } from './ai.js?v=2';
 import { uid, normalizeText } from './utils.js';
 
 const STORE_KEY = 'tm_brain_' + USER_ID;
